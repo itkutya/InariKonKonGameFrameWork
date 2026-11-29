@@ -1,11 +1,11 @@
 module;
 
-#include <type_traits>
-
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 export module Renderer;
+
+import std;
 
 import Material;
 import Color;
@@ -28,6 +28,8 @@ export namespace ikk
 
         virtual void create(GLFWwindow* window) noexcept = 0;
         virtual void destroy() noexcept = 0;
+
+        virtual void resize(std::uint32_t width, std::uint32_t height) noexcept = 0;
 
         [[nodiscard]] virtual bool beginFrame(const Color& clearColor) noexcept = 0;
         virtual void endFrame() noexcept = 0;

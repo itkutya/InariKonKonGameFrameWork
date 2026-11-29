@@ -82,9 +82,6 @@ export namespace ikk
         [[nodiscard]] const std::filesystem::path& getPath() const noexcept;
         [[nodiscard]] const std::string& getSource() const noexcept;
 
-        //TODO: Put this into Vulkan
-        // [[nodiscard]] std::expected<std::vector<std::uint32_t>, Error> convertToSPIRV() const noexcept;
-
         void saveToFile(const std::filesystem::path& path) const noexcept;
         void saveToFile() const noexcept;
 
@@ -102,7 +99,7 @@ export namespace ikk
     {
         struct Colored2D
         {
-            inline static const Shader<ShaderType::Vertex> vertex
+            inline static Shader<ShaderType::Vertex> vertex
                 {std::string_view{
                     R"(
                     #version 460 core
@@ -118,7 +115,7 @@ export namespace ikk
                         fragColor = inColor;
                     })"
                 }};
-            inline static const Shader<ShaderType::Fragment> fragment
+            inline static Shader<ShaderType::Fragment> fragment
                 {std::string_view{
                     R"(
                     #version 460 core
@@ -178,29 +175,6 @@ namespace ikk
         return this->m_source;
     }
 
-    // template<ShaderType T>
-    // std::expected<std::vector<std::uint32_t>, Error> Shader<T>::convertToSPIRV() const noexcept
-    // {
-    //     const shaderc::Compiler compiler{};
-    //     shaderc::CompileOptions options{};
-    //     options.SetTargetEnvironment(shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_4);
-    //     options.SetOptimizationLevel(shaderc_optimization_level_performance);
-    //
-    //     shaderc_shader_kind kind{};
-    //     switch (this->m_type)
-    //     {
-    //         case ShaderType::Vertex:      kind = shaderc_glsl_vertex_shader;   break;
-    //         case ShaderType::Fragment:    kind = shaderc_glsl_fragment_shader; break;
-    //         default: return std::unexpected(Error{"Unsupported shader type"});
-    //     }
-    //
-    //     const shaderc::SpvCompilationResult module = compiler.CompileGlslToSpv(this->m_source, kind, this->m_path.string().c_str(), options);
-    //     if (module.GetCompilationStatus() != shaderc_compilation_status_success)
-    //         return std::unexpected(Error{ module.GetErrorMessage() });
-    //
-    //     return std::vector<std::uint32_t>{ module.begin(), module.end() };
-    // }
-
     template<ShaderType T>
     void Shader<T>::saveToFile(const std::filesystem::path& path) const noexcept
     {
@@ -221,8 +195,15 @@ namespace ikk
     template<UniformDataType U>
     void Shader<T>::setUniform(const std::string& name, const U& data) noexcept
     {
-        Buffer buffer{};
-        if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
-            this->m_uniformBuffers[name] = std::make_pair(buffer, descriptor.value());
+        try
+        {
+            Buffer buffer{};
+            if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
+                this->m_uniformBuffers[name] = std::make_pair(buffer, descriptor.value());
+        }
+        catch (...)
+        {
+            this->m_uniformBuffers.erase(name);
+        }
     }
 }

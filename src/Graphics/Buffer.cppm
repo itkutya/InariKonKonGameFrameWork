@@ -22,7 +22,6 @@ export namespace ikk
         };
 
         [[nodiscard]] constexpr Buffer() noexcept = default;
-
         [[nodiscard]] explicit constexpr Buffer(std::size_t size) noexcept;
 
         constexpr Buffer(const Buffer&) noexcept = default;
@@ -116,7 +115,7 @@ namespace ikk
         try
         {
             if (std::has_single_bit(alignment) == false)
-                return std::unexpected{Error{"Align not supported"}};
+                return std::unexpected{Error{"Alignment not supported"}};
 
             const auto alignUp = [](std::size_t value, std::size_t align) noexcept -> std::size_t
                 {
@@ -171,8 +170,8 @@ namespace ikk
     {
         assert(this->contains<T>(descriptor) == true);
 
-        const auto source = std::as_bytes(std::span{std::addressof(value), 1});
-        auto destination = std::span{this->m_data}.subspan(descriptor.offset, descriptor.size);
+        const std::span<const std::byte, 1> source = std::as_bytes(std::span{std::addressof(value), 1});
+        std::span<std::byte> destination = std::span{this->m_data}.subspan(descriptor.offset, sizeof(T));
         std::ranges::copy(source, destination.begin());
     }
 }

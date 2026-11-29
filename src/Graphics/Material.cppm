@@ -6,7 +6,7 @@ export namespace ikk
 {
     struct Material
     {
-        const Shader<ShaderType::Vertex>* vertexShader = nullptr;
-        const Shader<ShaderType::Fragment>* fragmentShader = nullptr;
+        Shader<ShaderType::Vertex>* vertexShader = nullptr;
+        Shader<ShaderType::Fragment>* fragmentShader = nullptr;
     };
 }

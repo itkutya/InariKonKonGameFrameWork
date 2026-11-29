@@ -1,8 +1,6 @@
-module;
-
-#include <numbers>
-
 export module Angle;
+
+import std;
 
 import TypeUtils;
 import Number;

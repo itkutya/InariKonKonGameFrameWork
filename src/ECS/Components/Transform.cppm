@@ -407,9 +407,23 @@ namespace ikk
     }
 
     template<>
+    constexpr TransformData<Dimension::_3D>::MatType Transform<Dimension::_3D>::getTranslationMatrix() const noexcept
+    {
+        MatType translation = MatType::Identity();
+        translation.column(3) = Vec4f{ this->m_localPosition.x(), this->m_localPosition.y(), this->m_localPosition.z(), 1.f };
+        return translation;
+    }
+
+    template<>
     constexpr TransformData<Dimension::_2D>::MatType Transform<Dimension::_2D>::getRotationMatrix() const noexcept
     {
         return this->m_localRotation.toMat3x3();
+    }
+
+    template<>
+    constexpr TransformData<Dimension::_3D>::MatType Transform<Dimension::_3D>::getRotationMatrix() const noexcept
+    {
+        return this->m_localRotation.toMat4x4();
     }
 
     template<>
@@ -419,20 +433,6 @@ namespace ikk
         scale.at<0, 0>() = this->m_localScale.x();
         scale.at<1, 1>() = this->m_localScale.y();
         return scale;
-    }
-
-    template<>
-    constexpr TransformData<Dimension::_3D>::MatType Transform<Dimension::_3D>::getTranslationMatrix() const noexcept
-    {
-        MatType translation = MatType::Identity();
-        translation.column(3) = Vec4f{ this->m_localPosition.x(), this->m_localPosition.y(), this->m_localPosition.z(), 1.f };
-        return translation;
-    }
-
-    template<>
-    constexpr TransformData<Dimension::_3D>::MatType Transform<Dimension::_3D>::getRotationMatrix() const noexcept
-    {
-        return this->m_localRotation.toMat4x4();
     }
 
     template<>

@@ -37,6 +37,8 @@ export namespace ikk
         void create(GLFWwindow* window) noexcept override;
         void destroy() noexcept override;
 
+        void resize(std::uint32_t width, std::uint32_t height) noexcept override;
+
         [[nodiscard]] bool beginFrame(const Color& clearColor) noexcept override;
         void endFrame() noexcept override;
 
@@ -109,6 +111,11 @@ namespace ikk
 
     void OpenGL::destroy() noexcept
     {
+    }
+
+    void OpenGL::resize(std::uint32_t width, std::uint32_t height) noexcept
+    {
+        glViewport(0, 0, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height));
     }
 
     bool OpenGL::beginFrame(const Color& clearColor) noexcept

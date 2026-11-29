@@ -28,7 +28,7 @@ export namespace ikk
 
         template<class... Attributes, class... Vertices>
             requires (sizeof...(Attributes) > 0) && (std::same_as<std::remove_cvref_t<Vertices>, typename VertexFormat<Attributes...>::Types> && ...)
-        [[nodiscard]] constexpr VertexBuffer(std::tuple<Attributes...> first, Vertices&&... rest) noexcept;
+        [[nodiscard]] explicit constexpr VertexBuffer(std::tuple<Attributes...> first, Vertices&&... rest) noexcept;
 
         constexpr VertexBuffer(const VertexBuffer&) noexcept = default;
         constexpr VertexBuffer(VertexBuffer&&) noexcept = default;

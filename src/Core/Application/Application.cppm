@@ -214,6 +214,12 @@ namespace ikk
         for (const Event& event : eventManager)
         {
             this->m_joystickManager.handleEvent(event);
+
+            event.visit([this](const WindowEvent::FramebufferResized& e) noexcept
+                {
+                    this->m_window.getRenderer()->resize(e.width, e.height);
+                });
+
             scene.onEvent(event);
         }
 

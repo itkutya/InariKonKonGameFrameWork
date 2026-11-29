@@ -44,15 +44,18 @@ namespace ikk
                 const GLuint shader = glCreateShader(type);
                 glShaderSource(shader, 1, &source, nullptr);
                 glCompileShader(shader);
+
                 GLint compiled = GL_FALSE;
                 glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
                 if (compiled == GL_FALSE)
                 {
                     GLint length = 0;
                     glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &length);
+
                     std::vector<GLchar> log(static_cast<std::size_t>(length));
                     glGetShaderInfoLog(shader, length, nullptr, log.data());
                     Log::Error("OpenGL shader compilation failed: {}", log.data());
+
                     glDeleteShader(shader);
                     return GLuint{0};
                 }
@@ -61,27 +64,32 @@ namespace ikk
 
         const GLuint vert = compile(GL_VERTEX_SHADER, vertexShader.getSource().c_str());
         const GLuint frag = compile(GL_FRAGMENT_SHADER, fragmentShader.getSource().c_str());
+
         if (vert != 0 && frag != 0)
         {
             this->m_shaderProgram = glCreateProgram();
             glAttachShader(this->m_shaderProgram, vert);
             glAttachShader(this->m_shaderProgram, frag);
             glLinkProgram(this->m_shaderProgram);
+
             GLint linked = GL_FALSE;
             glGetProgramiv(this->m_shaderProgram, GL_LINK_STATUS, &linked);
             if (linked == GL_FALSE)
             {
                 GLint length = 0;
                 glGetProgramiv(this->m_shaderProgram, GL_INFO_LOG_LENGTH, &length);
+
                 std::vector<GLchar> log(static_cast<std::size_t>(length));
                 glGetProgramInfoLog(this->m_shaderProgram, length, nullptr, log.data());
                 Log::Error("OpenGL shader link failed: {}", log.data());
+
                 glDeleteProgram(this->m_shaderProgram);
                 this->m_shaderProgram = 0;
             }
         }
-        if (vert != 0) glDeleteShader(vert);
-        if (frag != 0) glDeleteShader(frag);
+
+        glDeleteShader(vert);
+        glDeleteShader(frag);
     }
 
     ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
