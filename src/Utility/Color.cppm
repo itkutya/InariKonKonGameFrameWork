@@ -2,9 +2,9 @@ export module Color;
 
 import std;
 
-import NumericCasts;
 import Clamped;
 import Number;
+import NumericCasts;
 
 export namespace ikk
 {

@@ -1,9 +1,6 @@
-module;
-
-#include <cstdint>
-#include <vector>
-
 export module Mesh;
+
+import std;
 
 import VertexBuffer;
 

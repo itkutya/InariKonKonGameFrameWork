@@ -1,14 +1,8 @@
-module;
-
-#include <algorithm>
-#include <array>
-#include <cassert>
-#include <cstdint>
-#include <functional>
-#include <ranges>
-
 export module Matrix;
 
+import std;
+
+import Assert;
 import Number;
 import Vector;
 
@@ -33,7 +27,7 @@ export namespace ikk
         class [[nodiscard]] VecView final
         {
         public:
-            inline static constexpr std::size_t Size = (Axis == Axis::Row) ? Rows : Cols;
+            inline static constexpr std::size_t Size = (Axis == Axis::Row) ? Cols : Rows;
 
             [[nodiscard]] inline constexpr VecView(Mat& matrix, std::size_t index) noexcept
                 : m_matrix(&matrix), m_index(index)
@@ -91,7 +85,7 @@ export namespace ikk
         constexpr Mat() noexcept = default;
         explicit constexpr Mat(T value) noexcept;
         template<class... Args> requires (sizeof...(Args) == Rows * Cols && (Number<std::remove_cvref_t<Args>> && ...) && (std::is_constructible_v<T, Args> && ...))
-        constexpr Mat(Args&&... args) noexcept;
+        explicit constexpr Mat(Args&&... args) noexcept;
 
         constexpr Mat(const Mat&) noexcept = default;
         constexpr Mat(Mat&&) noexcept = default;
@@ -219,10 +213,11 @@ namespace ikk
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
     constexpr Mat<Rows, Cols, T, O>::Mat(T value) noexcept
     {
-        for (std::size_t row = 0; row < Rows; ++row)
-            for (std::size_t col = 0; col < Cols; ++col)
-                if (row == col)
-                    this->m_data[row * Cols + col] = value;
+        std::ranges::for_each(std::views::iota(std::size_t{0}, std::min(Rows, Cols)),
+            [this, value](std::size_t index) noexcept
+            {
+                (*this)[index, index] = value;
+            });
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
@@ -278,7 +273,11 @@ namespace ikk
     constexpr Mat<Rows, Cols, T, O> Mat<Rows, Cols, T, O>::Identity() noexcept requires (Rows == Cols)
     {
         Mat<Rows, Cols, T, O> out{};
-        std::ranges::fill(out.m_data | std::views::stride(Rows + 1), T{1});
+        std::ranges::for_each(std::views::iota(std::size_t{0}, Rows),
+            [&out](std::size_t index) noexcept
+            {
+                out.m_data[index * (Rows + 1)] = T{1};
+            });
         return out;
     }
 
@@ -470,9 +469,14 @@ namespace ikk
     constexpr void Mat<Rows, Cols, T, O>::transpose() noexcept requires (Rows == Cols)
     {
         Mat<Rows, Cols, T, O> tmp = *this;
-        for (std::size_t r = 0; r < Rows; ++r)
-            for (std::size_t c = 0; c < Cols; ++c)
-                (*this)[r, c] = tmp[c, r];
+        std::ranges::for_each(std::views::cartesian_product(
+            std::views::iota(std::size_t{0}, Rows),
+            std::views::iota(std::size_t{0}, Cols)),
+            [this, &tmp](const auto& indices) noexcept
+            {
+                const auto [row, column] = indices;
+                (*this)[row, column] = tmp[column, row];
+            });
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
@@ -496,16 +500,14 @@ namespace ikk
                             std::swap(a[i, k], a[j, k]);
                             std::swap(b[i, k], b[j, k]);
                         }
+
                         pivot = a[i, i];
                         swapped = true;
                         break;
                     }
                 }
-                if (!swapped)
-                {
-                    assert(false);
-                    return;
-                }
+
+                assert(swapped == true);
             }
 
             for (std::size_t k = 0; k < Cols; ++k)
@@ -516,7 +518,9 @@ namespace ikk
 
             for (std::size_t j = 0; j < Rows; ++j)
             {
-                if (j == i) continue;
+                if (j == i)
+                    continue;
+
                 T factor = a[j, i];
                 for (std::size_t k = 0; k < Cols; ++k)
                 {
@@ -578,7 +582,7 @@ namespace ikk
     constexpr void Mat<Rows, Cols, T, O>::row(std::size_t row, Func&& func) noexcept
     {
         for (T& data : this->row(row))
-            std::invoke(func, data);
+            std::invoke(std::forward<Func>(func), data);
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
@@ -586,7 +590,7 @@ namespace ikk
     constexpr void Mat<Rows, Cols, T, O>::column(std::size_t column, Func&& func) noexcept
     {
         for (T& data : this->column(column))
-            std::invoke(func, data);
+            std::invoke(std::forward<Func>(func), data);
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
@@ -594,8 +598,8 @@ namespace ikk
     {
         assert(row < Rows && col < Cols);
         if constexpr (O == MatrixOrdering::RowMajor)
-            return row * Cols + col;
+            return (row * Cols) + col;
         else
-            return col * Rows + row;
+            return (col * Rows) + row;
     }
 }

@@ -4,8 +4,11 @@ constexpr std::string_view vertexSource = R"(
             #version 460 core
 
             layout(location = 0) in vec3 position;
+            layout(location = 1) in vec4 color;
 
-            layout (std140, binding = 0) uniform Matrices
+            layout(location = 0) out vec4 fragColor;
+
+            layout (std140) uniform Matrices
             {
                 mat4 projection;
                 mat4 view;
@@ -15,22 +18,18 @@ constexpr std::string_view vertexSource = R"(
             void main()
             {
                 gl_Position = projection * view * model * vec4(position, 1.0);
+                fragColor = color;
             })";
 
 constexpr std::string_view fragmentSource = R"(
             #version 460 core
 
-            layout(location = 0) out vec4 color;
-
-            float linearizeDepth(float depth, float near, float far)
-            {
-                float z = depth * 2.0 - 1.0;
-                return (2.0 * near * far) / (far + near - z * (far - near));
-            }
+            layout(location = 0) in vec4 fragColor;
+            layout(location = 0) out vec4 outColor;
 
             void main()
             {
-                color = vec4(vec3(linearizeDepth(gl_FragCoord.z, 0.1, 100.0)), 1.0);
+                outColor = fragColor;
             })";
 
 struct TestScene : public ikk::IScene
@@ -43,7 +42,7 @@ struct TestScene : public ikk::IScene
     ikk::Mesh mesh{};
     ikk::Material material{};
 
-    ikk::Camera<ikk::Projection::Perspective> camera{};
+    ikk::Camera camera{};
 
     ikk::Shader<ikk::ShaderType::Vertex> vertexShader{vertexSource};
     ikk::Shader<ikk::ShaderType::Fragment> fragmentShader{fragmentSource};
@@ -59,10 +58,10 @@ struct TestScene : public ikk::IScene
 
         mesh.vertexBuffer = ikk::VertexBuffer
             {
-                ikk::vertex(ikk::Position2D{-0.5f, -0.5f}, ikk::Color::Teto()),
-                ikk::vertex(ikk::Position2D{ 0.5f, -0.5f}, ikk::Color::Miku()),
-                ikk::vertex(ikk::Position2D{ 0.5f,  0.5f}, ikk::Color::Rin()),
-                ikk::vertex(ikk::Position2D{-0.5f,  0.5f}, ikk::Color::CornflowerBlue())
+                ikk::vertex(ikk::Position3D{ -1.f, -1.f, 0.f }, ikk::Color::Teto()),
+                ikk::vertex(ikk::Position3D{  1.f, -1.f, 0.f }, ikk::Color::Miku()),
+                ikk::vertex(ikk::Position3D{  1.f,  1.f, 0.f }, ikk::Color::Rin()),
+                ikk::vertex(ikk::Position3D{ -1.f,  1.f, 0.f }, ikk::Color::CornflowerBlue())
             };
         mesh.indexBuffer =
             {
@@ -70,24 +69,28 @@ struct TestScene : public ikk::IScene
                 2, 3, 0
             };
 
-        material.vertexShader = &ikk::BuiltInShaders::Colored2D::vertex;
-        material.fragmentShader = &ikk::BuiltInShaders::Colored2D::fragment;
+        material.vertexShader = &vertexShader;
+        material.fragmentShader = &fragmentShader;
 
         entity = this->entityManager.createEntity();
         entity.addComponent<ikk::MeshRenderer>(mesh, material);
-        entity.addComponent<ikk::Transform3D>();
-
-
-        const auto view = this->camera.getViewMatrix();
-        const auto proj = this->camera.getProjectionMatrix(1280.f / 720.f);
+        entity.addComponent<ikk::Transform3D>(ikk::Vec3f{ 0.f, 0.f, 5.f });
 
         struct Matrices
         {
             ikk::Mat4x4f projection{};
             ikk::Mat4x4f view{};
         };
+        this->camera = ikk::Camera{this->entityManager.getEntityCreationKey()};
 
-        //vertexShader.setUniformBufferObject<Matrices>(Matrices{ .projection = proj, .view = view });
+        const auto proj = this->camera.getProjectionMatrix(app->getWindow().getAspectRatio());
+        const auto view = this->camera.getViewMatrix();
+        vertexShader.setUniformBufferObject("Matrices", Matrices
+            {
+                .projection = proj.transposed(),
+                .view = view.transposed()
+            });
+
         const ikk::Mat4x4f model = this->entity.getComponent<ikk::Transform3D>()->getWorldMatrix();
         vertexShader.setUniform("model", model);
     }
@@ -115,9 +118,9 @@ struct TestScene : public ikk::IScene
     {
     }
 
-    void onRender(const std::unique_ptr<ikk::IRenderer>& renderer) noexcept override
+    void onRender(const std::shared_ptr<ikk::IRenderer>& renderer) noexcept override
     {
-        this->entityManager.update(ikk::RenderSystem{renderer.get()});
+        this->entityManager.update(ikk::RenderSystem{ .renderer = renderer });
     }
 };
 
@@ -128,7 +131,7 @@ int main()
 
     constexpr ikk::Application::CreateSettings appSettings
         {
-            .windowSettings = { .title = u8"日本", .size = ikk::Vec2u{ 500u, 500u } },
+            .windowSettings = { .clearColor = ikk::Color{ 0x18, 0x18, 0x1B }, .title = u8"日本", .size = ikk::Vec2u{ 500u, 500u } },
             .version = { .major = 0, .minor = 0, .patch = 1 },
             .renderer = ikk::TypeIdentity<ikk::OpenGL>{}
         };

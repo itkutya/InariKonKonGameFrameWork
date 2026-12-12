@@ -2,22 +2,21 @@ export module InputManager;
 
 import std;
 
-import InputCombination;
-import InputCommon;
-import InputState;
-
-import PhysicalJoystick;
-
-import Joystick;
-import Keyboard;
-import Mouse;
-
-import EventManager;
-import TypeUtils;
 import Event;
 import Flag;
-import Time;
+import InputCombination;
+
+import InputCommon;
+
+import InputState;
+import Joystick;
+import Keyboard;
+
 import Log;
+import Mouse;
+import PhysicalJoystick;
+import Time;
+import TypeUtils;
 
 export namespace ikk
 {
@@ -76,7 +75,7 @@ export namespace ikk
                     []<class T>(const T& value) noexcept -> std::size_t
                     {
                         const std::size_t valueHash = std::hash<T>{}(value);
-                        const std::size_t typeHash = typeid(T).hash_code();
+                        static const std::size_t typeHash = typeid(T).hash_code();
                         return valueHash ^ (typeHash + 0x9e3779b9U + (valueHash << 6) + (valueHash >> 2));
                     },input);
             }
@@ -100,21 +99,17 @@ namespace ikk
 
     void InputManager::bind(const std::string& key, const InputCombination& inputList) noexcept
     {
-        if (const auto it = this->m_bindings.find(key); it != this->m_bindings.end())
+        if (this->m_bindings.try_emplace(key, InputBinding{ .inputBindingList = inputList }).second == false)
         {
             Log::Warning("Binding already exists for key '{}'. Call rebind() instead.", key);
-            return;
         }
-
-        this->m_bindings[key].inputBindingList = inputList;
     }
 
     void InputManager::rebind(const std::string& key, const InputCombination& inputList) noexcept
     {
         if (const auto it = this->m_bindings.find(key); it != this->m_bindings.end())
         {
-            this->unbind(key);
-            this->bind(key, inputList);
+            it->second = InputBinding{ .inputBindingList = inputList };
         }
         else
             Log::Warning("Binding for '{}' does not exists. Call bind() first.", key);

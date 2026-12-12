@@ -1,16 +1,8 @@
-module;
-
-#include <cassert>
-#include <chrono>
-#include <filesystem>
-#include <functional>
-#include <future>
-#include <optional>
-#include <utility>
-#include <variant>
-
 export module Asset;
 
+import std;
+
+import Assert;
 import ResourceTraits;
 import Time;
 

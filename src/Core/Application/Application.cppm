@@ -7,18 +7,18 @@ export module Application;
 
 import std;
 
-import JoystickManager;
+import Event;
 import EventManager;
-import SceneManager;
+import JoystickManager;
 import NonCopyable;
-import TypeUtils;
-import Stopwatch;
 import Renderer;
+import Scene;
+import SceneManager;
+import Stopwatch;
+import Time;
+import TypeUtils;
 import Version;
 import Window;
-import Event;
-import Scene;
-import Time;
 
 export namespace ikk
 {
@@ -209,7 +209,7 @@ namespace ikk
         EventManager& eventManager = this->m_window.getEventManager();
 
         std::vector<Event> joystickEvents = this->m_joystickManager.getJoystickEvents();
-        eventManager.push_range(joystickEvents);
+        eventManager.push_range(std::move(joystickEvents));
 
         for (const Event& event : eventManager)
         {
@@ -217,7 +217,7 @@ namespace ikk
 
             event.visit([this](const WindowEvent::FramebufferResized& e) noexcept
                 {
-                    this->m_window.getRenderer()->resize(e.width, e.height);
+                    this->m_window.getRenderer().lock()->resize(e.width, e.height);
                 });
 
             scene.onEvent(event);
@@ -234,7 +234,7 @@ namespace ikk
 
     void Application::render(IScene& scene) noexcept
     {
-        if (const std::unique_ptr<IRenderer>& renderer = this->m_window.getRenderer(); renderer != nullptr &&
+        if (const std::shared_ptr<IRenderer>& renderer = this->m_window.getRenderer().lock(); renderer != nullptr &&
             renderer->beginFrame(this->m_window.getClearColor()) == true)
         {
             scene.onRender(renderer);

@@ -2,8 +2,8 @@ export module Vector;
 
 import std;
 
-import Number;
 import Assert;
+import Number;
 
 export namespace ikk
 {
@@ -812,7 +812,8 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator+=(const Vec<N, U>& rhs) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] += static_cast<T>(rhs[i]);
+        std::ranges::transform(this->m_data, rhs.data(), this->m_data.begin(),
+            [](T lhs, U value) noexcept { return lhs + static_cast<T>(value); });
         return *this;
     }
 
@@ -820,7 +821,8 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator-=(const Vec<N, U>& rhs) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] -= static_cast<T>(rhs[i]);
+        std::ranges::transform(this->m_data, rhs.data(), this->m_data.begin(),
+            [](T lhs, U value) noexcept { return lhs - static_cast<T>(value); });
         return *this;
     }
 
@@ -828,7 +830,8 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator*=(const Vec<N, U>& rhs) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] *= static_cast<T>(rhs[i]);
+        std::ranges::transform(this->m_data, rhs.data(), this->m_data.begin(),
+            [](T lhs, U value) noexcept { return lhs * static_cast<T>(value); });
         return *this;
     }
 
@@ -836,7 +839,8 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator/=(const Vec<N, U>& rhs) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] /= static_cast<T>(rhs[i]);
+        std::ranges::transform(this->m_data, rhs.data(), this->m_data.begin(),
+            [](T lhs, U value) noexcept { return lhs / static_cast<T>(value); });
         return *this;
     }
 
@@ -844,7 +848,9 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator+=(U scalar) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] += static_cast<T>(scalar);
+        const T value = static_cast<T>(scalar);
+        std::ranges::transform(this->m_data, this->m_data.begin(),
+            [value](T element) noexcept { return element + value; });
         return *this;
     }
 
@@ -852,7 +858,9 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator-=(U scalar) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] -= static_cast<T>(scalar);
+        const T value = static_cast<T>(scalar);
+        std::ranges::transform(this->m_data, this->m_data.begin(),
+            [value](T element) noexcept { return element - value; });
         return *this;
     }
 
@@ -860,7 +868,9 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator*=(U scalar) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] *= static_cast<T>(scalar);
+        const T value = static_cast<T>(scalar);
+        std::ranges::transform(this->m_data, this->m_data.begin(),
+            [value](T element) noexcept { return element * value; });
         return *this;
     }
 
@@ -868,7 +878,9 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr Vec<N, T>& Vec<N, T>::operator/=(U scalar) noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) this->m_data[i] /= static_cast<T>(scalar);
+        const T value = static_cast<T>(scalar);
+        std::ranges::transform(this->m_data, this->m_data.begin(),
+            [value](T element) noexcept { return element / value; });
         return *this;
     }
 
@@ -876,8 +888,8 @@ namespace ikk
     template<Number U> requires (std::is_convertible_v<U, T>)
     constexpr bool Vec<N, T>::operator==(const Vec<N, U>& rhs) const noexcept
     {
-        for (std::size_t i = 0; i < N; ++i) if (this->m_data[i] != static_cast<T>(rhs[i])) return false;
-        return true;
+        return std::ranges::equal(this->m_data, rhs.data(), std::equal_to<>{},
+            std::identity{}, [](U value) noexcept { return static_cast<T>(value); });
     }
 
     template<std::size_t N, Number T>

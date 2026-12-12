@@ -1,8 +1,6 @@
-module;
-
-#include <cstdint>
-
 export module InputCommon;
+
+import std;
 
 import Time;
 

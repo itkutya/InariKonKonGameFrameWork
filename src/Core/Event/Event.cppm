@@ -1,25 +1,15 @@
-module;
-
-#include <cstdint>
-#include <filesystem>
-#include <functional>
-#include <optional>
-#include <string_view>
-#include <type_traits>
-#include <utility>
-#include <variant>
-#include <vector>
-
 export module Event;
 
-import NonConstructible;
-import TypeUtils;
-import Vector;
+import std;
 
 import InputCommon;
 import Joystick;
 import Keyboard;
+
 import Mouse;
+import NonConstructible;
+import TypeUtils;
+import Vector;
 
 export namespace ikk
 {

@@ -1,8 +1,6 @@
-module;
-
-#include <chrono>
-
 export module Time;
+
+import std;
 
 import Number;
 

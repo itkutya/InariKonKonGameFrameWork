@@ -6,9 +6,9 @@ export module EntityManager;
 
 import std;
 
+import Entity;
 import EntityContext;
 import TypeUtils;
-import Entity;
 
 export namespace ikk
 {
@@ -74,9 +74,9 @@ namespace ikk
         for (auto view = this->m_registry->view<Components...>(); const auto entity : view)
         {
             if constexpr (HasEntity)
-                std::forward<Func>(func)(Entity{EntityStorage{ .id = entity, .registry = this->m_registry }}, this->getComponent<Components>(view, entity)...);
+                func(Entity{EntityStorage{ .id = entity, .registry = this->m_registry }}, this->getComponent<Components>(view, entity)...);
             else
-                std::forward<Func>(func)(this->getComponent<Components>(view, entity)...);
+                func(this->getComponent<Components>(view, entity)...);
         }
     }
 

@@ -2,8 +2,8 @@ export module VertexBuffer;
 
 import std;
 
-import Vertex;
 import Assert;
+import Vertex;
 
 export namespace ikk
 {
@@ -22,7 +22,7 @@ export namespace ikk
     class [[nodiscard]] VertexBuffer final
     {
     public:
-        using VertexLayout = std::vector<Vertex::AttributeInfo>;
+        using VertexLayout = std::vector<Vertex::Descriptor>;
 
         [[nodiscard]] constexpr VertexBuffer() noexcept = default;
 

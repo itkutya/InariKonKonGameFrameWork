@@ -2,7 +2,6 @@ export module Vertex;
 
 import std;
 
-import CommonVertexAttributes;
 import Buffer;
 import Error;
 
@@ -11,10 +10,10 @@ export namespace ikk
     class [[nodiscard]] Vertex final
     {
     public:
-        using AttributeInfo = Buffer::Descriptor;
+        using Descriptor = Buffer::Descriptor;
 
         template<BufferCompatible... Attributes>
-        using Layout = std::array<Vertex::AttributeInfo, sizeof...(Attributes)>;
+        using Layout = std::array<Vertex::Descriptor, sizeof...(Attributes)>;
 
         [[nodiscard]] constexpr Vertex() noexcept = default;
 
@@ -37,16 +36,16 @@ export namespace ikk
         void reserve(std::size_t size) noexcept;
 
         template<BufferCompatible T>
-        [[nodiscard]] constexpr bool contains(const Vertex::AttributeInfo& info) const noexcept;
+        [[nodiscard]] constexpr bool contains(const Vertex::Descriptor& info) const noexcept;
 
         template<BufferCompatible T>
-        [[nodiscard]] constexpr std::expected<Vertex::AttributeInfo, Error> append(T&& attribute) noexcept;
+        [[nodiscard]] constexpr std::expected<Vertex::Descriptor, Error> append(const T& attribute) noexcept;
 
         template<BufferCompatible T>
-        [[nodiscard]] constexpr std::expected<T, Error> get(const Vertex::AttributeInfo& info) const noexcept;
+        [[nodiscard]] constexpr std::expected<T, Error> get(const Vertex::Descriptor& info) const noexcept;
 
         template<BufferCompatible T>
-        constexpr void set(const Vertex::AttributeInfo& info, const T& value) noexcept;
+        constexpr void set(const Vertex::Descriptor& info, const T& value) noexcept;
 
         template<BufferCompatible... Attributes>
         [[nodiscard]] static constexpr Layout<Attributes...> createLayout() noexcept;
@@ -88,25 +87,25 @@ namespace ikk
     }
 
     template<BufferCompatible T>
-    constexpr bool Vertex::contains(const AttributeInfo& info) const noexcept
+    constexpr bool Vertex::contains(const Descriptor& info) const noexcept
     {
         return this->m_buffer.contains<T>(info);
     }
 
     template<BufferCompatible T>
-    constexpr std::expected<Vertex::AttributeInfo, Error> Vertex::append(T&& attribute) noexcept
+    constexpr std::expected<Vertex::Descriptor, Error> Vertex::append(const T& attribute) noexcept
     {
         return this->m_buffer.append(attribute);
     }
 
     template<BufferCompatible T>
-    constexpr std::expected<T, Error> Vertex::get(const Vertex::AttributeInfo& info) const noexcept
+    constexpr std::expected<T, Error> Vertex::get(const Vertex::Descriptor& info) const noexcept
     {
         return this->m_buffer.get<T>(info);
     }
 
     template<BufferCompatible T>
-    constexpr void Vertex::set(const AttributeInfo& info, const T& value) noexcept
+    constexpr void Vertex::set(const Descriptor& info, const T& value) noexcept
     {
         this->m_buffer.set(info, value);
     }
@@ -129,7 +128,7 @@ namespace ikk
 
             offset = alignUp(offset, alignof(T));
 
-            result[index] = Vertex::AttributeInfo
+            result[index] = Vertex::Descriptor
                     {
                         .offset = offset,
                         .size = sizeof(T),

@@ -1,14 +1,12 @@
-module;
-
-#include <cmath>
-
 export module Quaternion;
 
-import EulerAngles;
-import Number;
-import Matrix;
-import Vector;
+import std;
+
 import Angle;
+import EulerAngles;
+import Matrix;
+import Number;
+import Vector;
 
 export namespace ikk
 {
@@ -134,7 +132,7 @@ namespace ikk
         axis.normalize();
         const T halfAngle = radian.value / T{2.f};
         const T s = std::sin(halfAngle);
-        
+
         this->x = axis.x() * s;
         this->y = axis.y() * s;
         this->z = axis.z() * s;
@@ -153,7 +151,7 @@ namespace ikk
         axis.normalize();
         const T halfAngle = radian / T{2.f};
         const T s = std::sin(halfAngle);
-        
+
         this->x = axis.x() * s;
         this->y = axis.y() * s;
         this->z = T{0.f};
@@ -165,7 +163,7 @@ namespace ikk
     {
         const T trace = matrix[0, 0] + matrix[1, 1] + matrix[2, 2];
 
-        if (trace > T{0.0f}) 
+        if (trace > T{0.0f})
         {
             const T s = std::sqrt(trace + T{1.0f}) * T{2.f};
             this->w = T{0.25f} * s;
@@ -180,7 +178,7 @@ namespace ikk
             this->x = T{0.25f} * s;
             this->y = (matrix[0, 1] + matrix[1, 0]) / s;
             this->z = (matrix[0, 2] + matrix[2, 0]) / s;
-        } 
+        }
         else if (matrix[1, 1] > matrix[2, 2])
         {
             const T s = std::sqrt(T{1.0f} + matrix[1, 1] - matrix[0, 0] - matrix[2, 2]) * T{2.f};
@@ -188,8 +186,8 @@ namespace ikk
             this->x = (matrix[0, 1] + matrix[1, 0]) / s;
             this->y = T{0.25f} * s;
             this->z = (matrix[1, 2] + matrix[2, 1]) / s;
-        } 
-        else 
+        }
+        else
         {
             const T s = std::sqrt(T{1.0f} + matrix[2, 2] - matrix[0, 0] - matrix[1, 1]) * T{2.f};
             this->w = (matrix[1, 0] - matrix[0, 1]) / s;
@@ -244,7 +242,7 @@ namespace ikk
         out -= other;
         return out;
     }
-    
+
     template<Number T>
     constexpr Quaternion<T> Quaternion<T>::operator*(const Quaternion<T>& other) const noexcept
     {
@@ -256,17 +254,20 @@ namespace ikk
     template<Number T>
     constexpr Vec2<T> Quaternion<T>::operator*(Vec2<T> vec) const noexcept
     {
-        const Quaternion<T> qVec{ vec.x(), vec.y(), T{0}, T{0} };
-        const Quaternion<T> rotated = (*this) * qVec * this->inverted();
-        return Vec2<T>{ rotated.x, rotated.y };
+        const Vec3<T> rotated = (*this) * Vec3<T>{ vec.x(), vec.y(), T{0} };
+        return Vec2<T>{ rotated.x(), rotated.y() };
     }
 
     template<Number T>
     constexpr Vec3<T> Quaternion<T>::operator*(Vec3<T> vec) const noexcept
     {
-        const Quaternion<T> qVec{ vec, T{0} };
-        const Quaternion<T> rotated = (*this) * qVec * this->inverted();
-        return Vec3<T>{ rotated.x, rotated.y, rotated.z };
+        const T lengthSquared = this->length_squared();
+        if (isZero(lengthSquared))
+            return Vec3<T>{};
+
+        const Vec3<T> axis{ this->x, this->y, this->z };
+        const Vec3<T> twiceCross = axis.cross(vec) * (T{2} / lengthSquared);
+        return vec + twiceCross * this->w + axis.cross(twiceCross);
     }
 
     template<Number T>
@@ -417,7 +418,7 @@ namespace ikk
     template<Number T>
     constexpr T Quaternion<T>::length_squared() const noexcept
     {
-        return Vec4<T>{ this->x, this->y, this->z, this->w }.length_squared();
+        return this->x * this->x + this->y * this->y + this->z * this->z + this->w * this->w;
     }
 
     template<Number T>

@@ -2,8 +2,8 @@ export module Angle;
 
 import std;
 
-import TypeUtils;
 import Number;
+import TypeUtils;
 
 export namespace ikk
 {

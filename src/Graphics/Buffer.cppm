@@ -2,9 +2,9 @@ export module Buffer;
 
 import std;
 
-import TypeUtils;
 import Assert;
 import Error;
+import TypeUtils;
 
 export namespace ikk
 {
@@ -46,7 +46,7 @@ export namespace ikk
         [[nodiscard]] constexpr bool contains(const Buffer::Descriptor& descriptor) const noexcept;
 
         template<BufferCompatible T>
-        [[nodiscard]] constexpr std::expected<Buffer::Descriptor, Error> append(const T& data, std::size_t alignment = 1) noexcept;
+        [[nodiscard]] constexpr std::expected<Buffer::Descriptor, Error> append(const T& data, std::size_t alignment = alignof(T)) noexcept;
 
         template<BufferCompatible T>
         [[nodiscard]] constexpr std::expected<T, Error> get(const Buffer::Descriptor& descriptor) const noexcept;
@@ -170,7 +170,7 @@ namespace ikk
     {
         assert(this->contains<T>(descriptor) == true);
 
-        const std::span<const std::byte, 1> source = std::as_bytes(std::span{std::addressof(value), 1});
+        const std::span<const std::byte> source = std::as_bytes(std::span{std::addressof(value), 1});
         std::span<std::byte> destination = std::span{this->m_data}.subspan(descriptor.offset, sizeof(T));
         std::ranges::copy(source, destination.begin());
     }

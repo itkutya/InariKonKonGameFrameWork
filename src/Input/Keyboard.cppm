@@ -1,9 +1,6 @@
-module;
-
-#include <cstdint>
-#include <string_view>
-
 export module Keyboard;
+
+import std;
 
 import NonConstructible;
 

@@ -7,19 +7,18 @@ export module Window;
 
 import std;
 
+import Color;
 import EventCallbackFuncs;
 import EventManager;
-import NumericCasts;
-import NonCopyable;
-import TypeUtils;
-import Renderer;
-import Vector;
-import Color;
 import Log;
+import NumericCasts;
+import Renderer;
+import TypeUtils;
+import Vector;
 
 export namespace ikk
 {
-    class Window final : NonCopyable
+    class Window final
     {
     public:
         struct Settings final
@@ -36,7 +35,10 @@ export namespace ikk
         template<RendererType T>
         Window(const Settings& settings, [[maybe_unused]] TypeIdentity<T>) noexcept;
 
+        Window(const Window& other) noexcept;
         Window(Window&& other) noexcept;
+
+        Window& operator=(const Window& other) noexcept;
         Window& operator=(Window&& other) noexcept;
 
         ~Window() noexcept;
@@ -53,8 +55,10 @@ export namespace ikk
         [[nodiscard]] const EventManager& getEventManager() const noexcept;
         [[nodiscard]] EventManager& getEventManager() noexcept;
 
-        [[nodiscard]] const std::unique_ptr<IRenderer>& getRenderer() const noexcept;
-        [[nodiscard]] std::unique_ptr<IRenderer>& getRenderer() noexcept;
+        [[nodiscard]] std::weak_ptr<const IRenderer> getRenderer() const noexcept;
+        [[nodiscard]] std::weak_ptr<IRenderer> getRenderer() noexcept;
+
+        [[nodiscard]] float getAspectRatio() const noexcept;
 
         [[nodiscard]] Window::Settings getSettings() const noexcept;
         [[nodiscard]] const Color& getClearColor() const noexcept;
@@ -73,7 +77,9 @@ export namespace ikk
     private:
         GLFWwindow* m_handle = nullptr;
         EventManager m_eventManager{};
-        std::unique_ptr<IRenderer> m_renderer{};
+
+        std::function<std::shared_ptr<IRenderer>()> m_rendererFactory{};
+        std::shared_ptr<IRenderer> m_renderer{};
 
         Color m_clearColor{};
     };
@@ -83,19 +89,47 @@ namespace ikk
 {
     template<RendererType T>
     Window::Window(const Settings& settings, TypeIdentity<T>) noexcept
-        : m_renderer(std::make_unique<T>()), m_clearColor(settings.clearColor)
+        : m_rendererFactory([] noexcept { return std::make_shared<T>(); }),
+          m_clearColor(settings.clearColor)
     {
+        this->m_renderer = this->m_rendererFactory();
         this->create(settings);
+    }
+
+    Window::Window(const Window& other) noexcept
+        :   m_eventManager(other.m_eventManager),
+            m_rendererFactory(other.m_rendererFactory),
+            m_clearColor(other.m_clearColor)
+    {
+        this->m_renderer = this->m_rendererFactory();
+        this->create(other.getSettings());
     }
 
     Window::Window(Window&& other) noexcept
         :   m_handle(std::exchange(other.m_handle, nullptr)),
             m_eventManager(std::move(other.m_eventManager)),
+            m_rendererFactory(std::move(other.m_rendererFactory)),
             m_renderer(std::move(other.m_renderer)),
             m_clearColor(std::exchange(other.m_clearColor, {}))
     {
         if (this->m_handle != nullptr)
             EventCallbackFuncs::initialize(this->m_handle);
+    }
+
+    Window& Window::operator=(const Window& other) noexcept
+    {
+        if (this != &other)
+        {
+            this->destroy();
+
+            this->m_eventManager = other.m_eventManager;
+            this->m_rendererFactory = other.m_rendererFactory;
+            this->m_renderer = this->m_rendererFactory();
+            this->m_clearColor = other.m_clearColor;
+
+            this->create(other.getSettings());
+        }
+        return *this;
     }
 
     Window& Window::operator=(Window&& other) noexcept
@@ -106,6 +140,7 @@ namespace ikk
 
             this->m_handle = std::exchange(other.m_handle, nullptr);
             this->m_eventManager = std::move(other.m_eventManager);
+            this->m_rendererFactory = std::move(other.m_rendererFactory);
             this->m_renderer = std::move(other.m_renderer);
             this->m_clearColor = std::exchange(other.m_clearColor, {});
 
@@ -194,27 +229,33 @@ namespace ikk
         return this->m_eventManager;
     }
 
-    const std::unique_ptr<IRenderer>& Window::getRenderer() const noexcept
+    std::weak_ptr<const IRenderer> Window::getRenderer() const noexcept
     {
         return this->m_renderer;
     }
 
-    std::unique_ptr<IRenderer>& Window::getRenderer() noexcept
+    std::weak_ptr<IRenderer> Window::getRenderer() noexcept
     {
         return this->m_renderer;
+    }
+
+    float Window::getAspectRatio() const noexcept
+    {
+        const Vec2u size = this->getSize();
+        return static_cast<float>(size.x()) / static_cast<float>(size.y());
     }
 
     Window::Settings Window::getSettings() const noexcept
     {
         return Window::Settings
-            {
-                .clearColor = this->getClearColor(),
-                .title      = this->getTitle(),
-                .size       = this->getSize(),
-                .vSync      = this->isVsyncEnabled(),
-                .resizeable = this->isResizeable(),
-                .decorated  = this->isDecorated()
-            };
+                {
+                    .clearColor = this->getClearColor(),
+                    .title      = this->getTitle(),
+                    .size       = this->getSize(),
+                    .vSync      = this->isVsyncEnabled(),
+                    .resizeable = this->isResizeable(),
+                    .decorated  = this->isDecorated()
+                };
     }
 
     const Color& Window::getClearColor() const noexcept
@@ -267,7 +308,7 @@ namespace ikk
         glfwSetWindowSize(this->m_handle, I32(size.x()), I32(size.y()));
     }
 
-    void Window::setVSync(bool enabled) noexcept
+    void Window::setVSync([[maybe_unused]] bool enabled) noexcept
     {
         //TODO: set it using renderer...
     }

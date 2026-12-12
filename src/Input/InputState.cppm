@@ -1,16 +1,11 @@
-module;
-
-#include <variant>
-
 export module InputState;
 
-import InputCombination;
-import InputCommon;
+import std;
 
-import Joystick;
-import Keyboard;
-import Mouse;
 import Flag;
+
+import InputCommon;
+import Joystick;
 
 export namespace ikk
 {

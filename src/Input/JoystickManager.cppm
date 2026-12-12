@@ -1,16 +1,12 @@
-module;
-
-#include <algorithm>
-#include <ranges>
-#include <vector>
-
 export module JoystickManager;
 
-import PhysicalJoystick;
-import InputCommon;
-import Joystick;
+import std;
+
 import Event;
 import Flag;
+import InputCommon;
+import Joystick;
+import PhysicalJoystick;
 
 export namespace ikk
 {
@@ -54,8 +50,10 @@ namespace ikk
             };
 
         std::vector<Event> joystickEvents{};
-        for (const PhysicalJoystick& joystick : this->m_joysticks | std::views::filter(trueJoysticks))
+        for (PhysicalJoystick& joystick : this->m_joysticks | std::views::filter(trueJoysticks))
         {
+            joystick.refreshInputState();
+
             for (std::size_t i = 1; i <= Joystick::ButtonCount; ++i)
             {
                 static Input::Action previousAction = Input::Action::None;
@@ -80,7 +78,8 @@ namespace ikk
                 }
             }
 
-            for (Joystick::Hat::Index i = 0; i < joystick.getJoystickHatsCount(); ++i)
+            const std::size_t hatCount = joystick.getJoystickHatsCount();
+            for (Joystick::Hat::Index i = 0; i < hatCount; ++i)
             {
                 static Flag<Joystick::Hat::State> previousHatState = Joystick::Hat::State::Unknown;
 

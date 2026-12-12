@@ -1,32 +1,30 @@
-module;
-
-#include <cassert>
-#include <cmath>
-#include <cstdint>
-
 export module Camera;
 
-import EulerAngles;
-import Transform;
-import Entity;
-import Vector;
-import Matrix;
+import std;
+
 import Angle;
+import Assert;
+import Entity;
+import EntityContext;
+import EulerAngles;
+import Matrix;
 import Rect;
+import Transform;
+import Vector;
 
 export namespace ikk
 {
-    enum class Projection : std::uint8_t
-    {
-        Orthographic, Perspective
-    };
-
-    template<Projection Projection>
     class Camera final
     {
     public:
+        //TODO: Do something with this...
+        enum class Projection : std::uint8_t
+        {
+            Orthographic, Perspective
+        };
+
         Camera() noexcept = default;
-        Camera(Vec3f position, EulerAnglesDegf angle, Degreef field_of_view = Degreef{ . value = 45.f }, float near = 0.1f, float far = 100.f) noexcept;
+        explicit Camera(EntityCreationKey key, Vec3f position = { 0.f, 0.f, 0.f }, EulerAnglesDegf angle = { .yaw = Degree{0.f}, .pitch = Degree{0.f}, .roll = Degree{0.f} }, Degreef field_of_view = Degreef{ . value = 45.f }, float near = 0.1f, float far = 100.f) noexcept;
 
         Camera(const Camera&) noexcept = default;
         Camera(Camera&&) noexcept = default;
@@ -49,84 +47,75 @@ export namespace ikk
 
         [[nodiscard]] Mat4x4f getViewMatrix() const noexcept;
 
-        [[nodiscard]] Mat4x4f getProjectionMatrix(float aspectRatio) const noexcept requires (Projection == Projection::Perspective);
-        [[nodiscard]] Mat4x4f getProjectionMatrix(Rectf viewRect) const noexcept requires (Projection == Projection::Orthographic);
+        [[nodiscard]] Mat4x4f getProjectionMatrix(float aspectRatio) const noexcept;
+        [[nodiscard]] Mat4x4f getProjectionMatrix(Rectf viewRect) const noexcept;
     private:
-        Transform3D m_transform{};
+        Entity m_entity{};
         float m_near = 0.1f;
         float m_far = 100.f;
         Degreef m_field_of_view = Degreef{ .value = 45.f };
     };
-
-    using PerspectiveCamera = Camera<Projection::Perspective>;
-    using OrthographicCamera = Camera<Projection::Orthographic>;
 }
 
 namespace ikk
 {
-    template<Projection Projection>
-    Camera<Projection>::Camera(Vec3f position, EulerAnglesDegf angle, Degreef field_of_view, float near, float far) noexcept
-        : m_transform(position, angle), m_near(near), m_far(far), m_field_of_view(field_of_view)
+    Camera::Camera(EntityCreationKey key, Vec3f position, EulerAnglesDegf angle, Degreef field_of_view, float near, float far) noexcept
+        : m_entity(key), m_near(near), m_far(far), m_field_of_view(field_of_view)
     {
         assert(near > 0.f);
         assert(far > near);
+
+        this->m_entity.addComponent<Transform3D>(position, angle);
     }
 
-    template<Projection Projection>
-    const Transform3D& Camera<Projection>::getTransform() const noexcept
+    const Transform3D& Camera::getTransform() const noexcept
     {
-        return this->m_transform;
+        return *this->m_entity.getComponent<Transform3D>();
     }
 
-    template<Projection Projection>
-    Transform3D& Camera<Projection>::getTransform() noexcept
+    Transform3D& Camera::getTransform() noexcept
     {
-        return this->m_transform;
+        return *this->m_entity.getComponent<Transform3D>();
     }
 
-    template<Projection Projection>
-    float Camera<Projection>::getNearPlane() const noexcept
+    float Camera::getNearPlane() const noexcept
     {
         return this->m_near;
     }
 
-    template<Projection Projection>
-    float Camera<Projection>::getFarPlane() const noexcept
+    float Camera::getFarPlane() const noexcept
     {
         return this->m_far;
     }
 
-    template<Projection Projection>
-    Degreef Camera<Projection>::getFieldOfView() const noexcept
+    Degreef Camera::getFieldOfView() const noexcept
     {
         return this->m_field_of_view;
     }
 
-    template<Projection Projection>
-    void Camera<Projection>::setNearPlane(float near) noexcept
+    void Camera::setNearPlane(float near) noexcept
     {
         this->m_near = near;
     }
 
-    template<Projection Projection>
-    void Camera<Projection>::setFarPlane(float far) noexcept
+    void Camera::setFarPlane(float far) noexcept
     {
         this->m_far = far;
     }
 
-    template<Projection Projection>
-    void Camera<Projection>::setFieldOfView(Degreef field_of_view) noexcept
+    void Camera::setFieldOfView(Degreef field_of_view) noexcept
     {
         this->m_field_of_view = field_of_view;
     }
 
-    template<Projection Projection>
-    Mat4x4f Camera<Projection>::getViewMatrix() const noexcept
+    Mat4x4f Camera::getViewMatrix() const noexcept
     {
-        const Vec3f up = this->m_transform.getUp();
-        const Vec3f right = this->m_transform.getRight();
-        const Vec3f direction = this->m_transform.getForward();
-        const Vec3f position = this->m_transform.getWorldPosition();
+        const Transform3D& transform = this->getTransform();
+        const auto rotation = transform.getWorldRotation();
+        const Vec3f up = rotation * Vec3f::Y();
+        const Vec3f right = rotation * Vec3f::X();
+        const Vec3f direction = rotation * Vec3f::Z();
+        const Vec3f position = transform.getWorldPosition();
 
         Mat4x4f result{1.f};
 
@@ -148,8 +137,7 @@ namespace ikk
         return result;
     }
 
-    template<Projection Projection>
-    Mat4x4f Camera<Projection>::getProjectionMatrix(float aspectRatio) const noexcept requires (Projection == ikk::Projection::Perspective)
+    Mat4x4f Camera::getProjectionMatrix(float aspectRatio) const noexcept
     {
         const float tanHalfFov = std::tanf(this->m_field_of_view.toRadian().value / 2.f);
 
@@ -160,15 +148,14 @@ namespace ikk
         result.at<1, 1>() = 1.f / tanHalfFov;
 
         result.at<2, 2>() = -(this->m_far + this->m_near) / (this->m_far - this->m_near);
-        result.at<2, 3>() = -1.f;
+        result.at<2, 3>() = -(2.f * this->m_far * this->m_near) / (this->m_far - this->m_near);
 
-        result.at<3, 2>() = -(2.f * this->m_far * this->m_near) / (this->m_far - this->m_near);
+        result.at<3, 2>() = -1.f;
 
         return result;
     }
 
-    template<Projection Projection>
-    Mat4x4f Camera<Projection>::getProjectionMatrix(Rectf viewRect) const noexcept requires (Projection == ikk::Projection::Orthographic)
+    Mat4x4f Camera::getProjectionMatrix(Rectf viewRect) const noexcept
     {
         const float left = viewRect.getLeft();
         const float top = viewRect.getTop();

@@ -6,7 +6,6 @@
 #include <vector>
 
 import Utility;
-import TypeUtils;
 
 namespace
 {

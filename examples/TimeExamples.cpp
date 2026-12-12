@@ -4,8 +4,8 @@
 #include <type_traits>
 #include <utility>
 
-import Time;
 import Stopwatch;
+import Time;
 
 int main()
 {

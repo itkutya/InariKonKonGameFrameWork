@@ -1,10 +1,6 @@
-module;
-
-#include <cmath>
-#include <limits>
-#include <type_traits>
-
 export module Number;
+
+import std;
 
 export namespace ikk
 {

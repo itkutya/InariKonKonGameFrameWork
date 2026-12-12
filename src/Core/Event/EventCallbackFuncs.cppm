@@ -1,26 +1,24 @@
 module;
 
-#include <cassert>
-#include <filesystem>
-#include <vector>
-
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 export module EventCallbackFuncs;
 
+import std;
+
+import Assert;
+import DebugUtils;
+import Event;
+import EventManager;
+import InputCommon;
+import InputConverters;
+import Keyboard;
+import Log;
+import Mouse;
 import NonConstructible;
 import NumericCasts;
-import EventManager;
-import DebugUtils;
 import Vector;
-import Event;
-import Log;
-
-import InputConverters;
-import InputCommon;
-import Keyboard;
-import Mouse;
 
 export namespace ikk
 {
@@ -161,7 +159,7 @@ namespace ikk
     }
 
     //TODO:
-    void EventCallbackFuncs::monitorCallback(GLFWmonitor* monitor, int event) noexcept
+    void EventCallbackFuncs::monitorCallback([[maybe_unused]] GLFWmonitor* monitor, int event) noexcept
     {
         assert(s_eventManager != nullptr);
 

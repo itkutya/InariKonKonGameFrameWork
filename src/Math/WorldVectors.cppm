@@ -1,7 +1,7 @@
 export module WorldVectors;
 
-import NonConstructible;
 import Dimension;
+import NonConstructible;
 import Vector;
 
 export namespace ikk

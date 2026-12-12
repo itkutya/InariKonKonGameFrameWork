@@ -1,19 +1,18 @@
 module;
 
-#include <cassert>
-#include <cstdint>
-#include <string_view>
-
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 export module PhysicalJoystick;
 
-import InputConverters;
-import NumericCasts;
-import InputCommon;
-import Joystick;
+import std;
+
+import Assert;
 import Flag;
+import InputCommon;
+import InputConverters;
+import Joystick;
+import NumericCasts;
 
 export namespace ikk
 {
@@ -43,6 +42,8 @@ export namespace ikk
         [[nodiscard]] float getJoystickAxisValue(Joystick::Axis axis) const noexcept;
         [[nodiscard]] Flag<Joystick::Hat::State> getJoystickHatState(Joystick::Hat::Index index) const noexcept;
 
+        void refreshInputState() noexcept;
+
         [[nodiscard]] std::size_t getJoystickButtonsCount() const noexcept;
         [[nodiscard]] std::size_t getJoystickAxesCount() const noexcept;
         [[nodiscard]] std::size_t getJoystickHatsCount() const noexcept;
@@ -53,6 +54,10 @@ export namespace ikk
         Joystick::ID m_id = 0;
         std::string_view m_name = {};
         bool m_isGamepadInputAvailable = false;
+        GLFWgamepadstate m_gamepadState{};
+        bool m_gamepadStateValid = false;
+        std::vector<unsigned char> m_hatStates{};
+        bool m_hatSnapshotValid = false;
     };
 }
 
@@ -93,6 +98,9 @@ namespace ikk
     {
         const std::int32_t index = toGLFWJoystickButton(button);
 
+        if (this->m_isGamepadInputAvailable && this->m_gamepadStateValid)
+            return fromGLFWAction(this->m_gamepadState.buttons[index]);
+
         int count = 0;
         const unsigned char* buttons = glfwGetJoystickButtons(I32(this->m_id), &count);
 
@@ -110,6 +118,9 @@ namespace ikk
     {
         const std::int32_t index = toGLFWAxis(axis);
 
+        if (this->m_isGamepadInputAvailable && this->m_gamepadStateValid)
+            return this->m_gamepadState.axes[index];
+
         int count = 0;
         const float* axes = glfwGetJoystickAxes(I32(this->m_id), &count);
 
@@ -123,8 +134,30 @@ namespace ikk
         return axes[index];
     }
 
+    void PhysicalJoystick::refreshInputState() noexcept
+    {
+        this->m_gamepadStateValid = this->m_isGamepadInputAvailable &&
+            glfwGetGamepadState(I32(this->m_id), &this->m_gamepadState) == GLFW_TRUE;
+
+        int hatCount = 0;
+        const unsigned char* hats = glfwGetJoystickHats(I32(this->m_id), &hatCount);
+        if (hats == nullptr || hatCount <= 0)
+            this->m_hatStates.clear();
+        else
+            this->m_hatStates.assign(hats, hats + hatCount);
+        this->m_hatSnapshotValid = true;
+    }
+
     Flag<Joystick::Hat::State> PhysicalJoystick::getJoystickHatState(Joystick::Hat::Index index) const noexcept
     {
+        if (this->m_hatSnapshotValid)
+        {
+            if (index >= this->m_hatStates.size())
+                return Joystick::Hat::State::Unknown;
+
+            return fromGLFWHatState(this->m_hatStates[index]);
+        }
+
         int count = 0;
         const unsigned char* hats = glfwGetJoystickHats(I32(this->m_id), &count);
 
@@ -150,6 +183,9 @@ namespace ikk
 
     std::size_t PhysicalJoystick::getJoystickHatsCount() const noexcept
     {
+        if (this->m_hatSnapshotValid)
+            return this->m_hatStates.size();
+
         int joystickHatCount = 0;
         glfwGetJoystickHats(I32(this->m_id), &joystickHatCount);
         return static_cast<std::size_t>(joystickHatCount);

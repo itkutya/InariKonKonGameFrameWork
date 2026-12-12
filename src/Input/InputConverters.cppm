@@ -1,11 +1,11 @@
 module;
 
-#include <cstdint>
-
 #define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
 
 export module InputConverters;
+
+import std;
 
 import InputCommon;
 import Joystick;

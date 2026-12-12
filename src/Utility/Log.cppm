@@ -1,15 +1,5 @@
 module;
 
-#include <cstdint>
-#include <cstdio>
-#include <filesystem>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
-
 #include "fmt/format.h"
 #include "spdlog/logger.h"
 #include "spdlog/sinks/basic_file_sink.h"
@@ -17,10 +7,12 @@ module;
 
 export module Log;
 
-import NonCopyable;
-import NonMovable;
+import std;
+
 import DebugUtils;
 import Flag;
+import NonCopyable;
+import NonMovable;
 
 export namespace ikk
 {
@@ -115,7 +107,9 @@ namespace ikk
             if (pattern.empty() == false)                       pattern.pop_back(); //Remove space at the end
 
             const std::shared_ptr<spdlog::logger> logger = getLogger(pattern, flags.contains(Flags::File) == true);
-            logger->log(convertLevel(level), fmt::format(fmt, std::forward<Args>(args)...));
+            fmt::memory_buffer formattedMessage{};
+            fmt::format_to(std::back_inserter(formattedMessage), fmt, std::forward<Args>(args)...);
+            logger->log(convertLevel(level), fmt::string_view{formattedMessage.data(), formattedMessage.size()});
         }
         catch (...)
         {

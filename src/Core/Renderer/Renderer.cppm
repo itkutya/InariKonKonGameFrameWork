@@ -7,8 +7,8 @@ export module Renderer;
 
 import std;
 
-import Material;
 import Color;
+import Material;
 import Mesh;
 
 export namespace ikk

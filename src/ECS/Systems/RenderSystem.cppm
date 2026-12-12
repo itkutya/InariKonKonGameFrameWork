@@ -1,15 +1,17 @@
 export module RenderSystem;
 
-import MeshRenderer;
-import Transform;
-import Renderer;
+import std;
+
 import Entity;
+import MeshRenderer;
+import Renderer;
+import Transform;
 
 export namespace ikk
 {
     struct RenderSystem
     {
-        IRenderer* renderer = nullptr;
+        std::shared_ptr<IRenderer> renderer{};
 
         void operator()(const Entity& entity, const MeshRenderer& drawable) const noexcept
         {

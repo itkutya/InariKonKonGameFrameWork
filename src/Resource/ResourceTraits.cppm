@@ -1,13 +1,6 @@
-module;
-
-#include <concepts>
-#include <cstdint>
-#include <filesystem>
-#include <tuple>
-#include <type_traits>
-#include <variant>
-
 export module ResourceTraits;
+
+import std;
 
 export namespace ikk
 {

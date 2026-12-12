@@ -1,13 +1,10 @@
-module;
-
-#include <cstdint>
-#include <type_traits>
-
 export module Rect;
 
-import Quaternion;
+import std;
+
 import Clamped;
 import Number;
+import Quaternion;
 import Vector;
 
 export namespace ikk

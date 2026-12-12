@@ -1,17 +1,10 @@
-module;
-
-#include <functional>
-#include <memory>
-#include <optional>
-#include <ranges>
-#include <string>
-#include <unordered_map>
-
 export module SceneManager;
 
+import std;
+
+import Log;
 import NonCopyable;
 import Scene;
-import Log;
 
 export namespace ikk
 {

@@ -1,12 +1,9 @@
-module;
-
-#include <cstdint>
-#include <string_view>
-
 export module Joystick;
 
-import NonConstructible;
+import std;
+
 import Flag;
+import NonConstructible;
 
 export namespace ikk
 {

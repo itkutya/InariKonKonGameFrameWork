@@ -1,8 +1,9 @@
 export module CommonVertexAttributes;
 
-import Vector;
+import std;
 
-export import Color;
+import Color;
+import Vector;
 
 export namespace ikk
 {

@@ -6,13 +6,13 @@ export module ObjectBuffers;
 
 import std;
 
-import VertexBuffer;
-import TypeUtils;
-import Vertex;
-import Vector;
-import Matrix;
 import Color;
+import Matrix;
 import Mesh;
+import TypeUtils;
+import Vector;
+import Vertex;
+import VertexBuffer;
 
 export namespace ikk
 {
@@ -42,6 +42,57 @@ export namespace ikk
 
 namespace ikk
 {
+    enum struct AttributeType : GLenum
+    {
+        Bool            = GL_BOOL,
+        Byte            = GL_BYTE,
+        UnsignedByte    = GL_UNSIGNED_BYTE,
+        Short           = GL_SHORT,
+        UnsignedShort   = GL_UNSIGNED_SHORT,
+        Int             = GL_INT,
+        UnsignedInt     = GL_UNSIGNED_INT,
+        Float           = GL_FLOAT,
+        Double          = GL_DOUBLE,
+    };
+
+    struct AttributeFormat final
+    {
+        AttributeType attributeType{};
+        GLint componentCount{};
+    };
+
+    std::optional<AttributeFormat> resolveTypeHash(std::size_t hash) noexcept
+    {
+        constexpr AttributeFormat float1{ .attributeType = AttributeType::Float, .componentCount = 1 };
+        constexpr AttributeFormat int1{ .attributeType = AttributeType::Int, .componentCount = 1 };
+        constexpr AttributeFormat uint1{ .attributeType = AttributeType::UnsignedInt, .componentCount = 1 };
+        constexpr AttributeFormat float2{ .attributeType = AttributeType::Float, .componentCount = 2 };
+        constexpr AttributeFormat float3{ .attributeType = AttributeType::Float, .componentCount = 3 };
+        constexpr AttributeFormat float4{ .attributeType = AttributeType::Float, .componentCount = 4 };
+        constexpr AttributeFormat float9{ .attributeType = AttributeType::Float, .componentCount = 9 };
+        constexpr AttributeFormat float16{ .attributeType = AttributeType::Float, .componentCount = 16 };
+        constexpr AttributeFormat color4{ .attributeType = AttributeType::UnsignedByte, .componentCount = 4 };
+
+        static const std::array<std::pair<std::size_t, AttributeFormat>, 10> mappings =
+            {
+                std::pair{getTypeHashOf<float>(), float1},
+                std::pair{getTypeHashOf<std::int32_t>(), int1},
+                std::pair{getTypeHashOf<std::uint32_t>(), uint1},
+                std::pair{getTypeHashOf<Vec2f>(), float2},
+                std::pair{getTypeHashOf<Vec3f>(), float3},
+                std::pair{getTypeHashOf<Vec4f>(), float4},
+                std::pair{getTypeHashOf<Mat3x3f>(), float9},
+                std::pair{getTypeHashOf<Mat4x4f>(), float16},
+                std::pair{getTypeHashOf<Color>(), color4},
+                std::pair{getTypeHashOf<Colorf>(), float4},
+            };
+
+        for (const auto& [typeHash, format] : mappings)
+            if (hash == typeHash)
+                return format;
+        return std::nullopt;
+    }
+
     //TODO:
     ObjectBuffers::ObjectBuffers(const Mesh& mesh) noexcept
     {
@@ -50,127 +101,43 @@ namespace ikk
 
         glBindVertexArray(this->m_vertexArray);
 
-        std::vector<std::byte> vertexData{};
-        for (const auto& vertices : mesh.vertexBuffer.vertices())
-            vertexData.append_range(vertices.data());
+        std::vector<std::byte> vertexData(mesh.vertexBuffer.size());
+        std::size_t vertexOffset = 0;
+        for (const Vertex& vertex : mesh.vertexBuffer.vertices())
+        {
+            const auto bytes = vertex.data();
+            std::memcpy(vertexData.data() + vertexOffset, bytes.data(), bytes.size());
+            vertexOffset += bytes.size();
+        }
 
         glBindBuffer(GL_ARRAY_BUFFER, this->m_vertexBuffer);
-        glBufferData(GL_ARRAY_BUFFER,
-            static_cast<GLsizeiptr>(vertexData.size()),
-            vertexData.data(),
-            GL_STATIC_DRAW);
-
-        enum struct AttributeType : GLenum
-        {
-            Float        = GL_FLOAT,
-            Int          = GL_INT,
-            UnsignedInt  = GL_UNSIGNED_INT,
-            UnsignedByte = GL_UNSIGNED_BYTE,
-        };
-
-        struct AttributeFormat final
-        {
-            GLenum type{};
-            GLint componentCount{};
-            AttributeType attributeType{};
-        };
-
-        const auto getAttributeFormat = [] [[nodiscard]] (std::size_t hash) noexcept -> std::optional<AttributeFormat>
-            {
-                if (hash == getTypeHashOf<float>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 1,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<std::int32_t>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_INT,
-                            .componentCount = 1,
-                            .attributeType = AttributeType::Int
-                        }};
-                if (hash == getTypeHashOf<std::uint32_t>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_UNSIGNED_INT,
-                            .componentCount = 1,
-                            .attributeType = AttributeType::UnsignedInt
-                        }};
-                if (hash == getTypeHashOf<Vec2f>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 2,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<Vec3f>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 3,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<Vec4f>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 4,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<Mat3x3f>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 9,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<Mat4x4f>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 16,
-                            .attributeType = AttributeType::Float
-                        }};
-                if (hash == getTypeHashOf<Color>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_UNSIGNED_BYTE,
-                            .componentCount = 4,
-                            .attributeType = AttributeType::UnsignedByte
-                        }};
-                if (hash == getTypeHashOf<Colorf>())
-                    return std::optional{AttributeFormat
-                        {
-                            .type = GL_FLOAT,
-                            .componentCount = 4,
-                            .attributeType = AttributeType::Float
-                        }};
-                return std::nullopt;
-            };
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertexData.size()), vertexData.data(), GL_STATIC_DRAW);
 
         const VertexBuffer::VertexLayout& attributes = mesh.vertexBuffer.getAttributes();
         const GLsizei stride = static_cast<GLsizei>(mesh.vertexBuffer.stride());
         GLuint index{};
 
-        for (const Vertex::AttributeInfo& attribute : attributes)
+        for (const Vertex::Descriptor& attribute : attributes)
         {
-            const std::optional<AttributeFormat> format = getAttributeFormat(attribute.hash);
+            const std::optional<AttributeFormat> format = resolveTypeHash(attribute.hash);
 
             if (format.has_value() == false)
                 continue;
 
             const void* offset = reinterpret_cast<const void*>(attribute.offset);
 
-            const bool isInteger = format->attributeType == AttributeType::Int || format->attributeType == AttributeType::UnsignedInt;
-
-            if (isInteger == true)
-                glVertexAttribIPointer(index, format->componentCount, format->type, stride, offset);
+            if (const bool isInteger = format->attributeType == AttributeType::Int || format->attributeType == AttributeType::UnsignedInt;
+                isInteger == true)
+            {
+                glVertexAttribIPointer(index, format->componentCount, std::to_underlying(format->attributeType), stride, offset);
+            }
             else
-                glVertexAttribPointer(index, format->componentCount, format->type,
+            {
+                glVertexAttribPointer(index, format->componentCount, std::to_underlying(format->attributeType),
                     format->attributeType == AttributeType::UnsignedByte ? GL_TRUE : GL_FALSE,
                     stride, offset);
+            }
+
 
             glEnableVertexAttribArray(index);
             ++index;
@@ -197,6 +164,10 @@ namespace ikk
     {
         if (this != &other)
         {
+            if (m_indexBuffer != 0) glDeleteBuffers(1, &m_indexBuffer);
+            if (m_vertexBuffer != 0) glDeleteBuffers(1, &m_vertexBuffer);
+            if (m_vertexArray != 0) glDeleteVertexArrays(1, &m_vertexArray);
+
             this->m_vertexArray = std::exchange(other.m_vertexArray, 0);
             this->m_vertexBuffer = std::exchange(other.m_vertexBuffer, 0);
             this->m_indexBuffer = std::exchange(other.m_indexBuffer, 0);

@@ -1,14 +1,9 @@
-module;
-
-#include <concepts>
-#include <cstdint>
-#include <memory>
-#include <string_view>
-
 export module Scene;
 
-import Renderer;
+import std;
+
 import Event;
+import Renderer;
 import Time;
 
 export namespace ikk
@@ -48,15 +43,15 @@ export namespace ikk
         {
         }
 
-        inline virtual void onEvent(const Event&) noexcept
+        inline virtual void onEvent([[maybe_unused]] const Event& event) noexcept
         {
         }
 
-        inline virtual void onUpdate(const Time&) noexcept
+        inline virtual void onUpdate([[maybe_unused]] const Time& dt) noexcept
         {
         }
 
-        inline virtual void onRender(const std::unique_ptr<IRenderer>&) noexcept
+        inline virtual void onRender([[maybe_unused]] const std::shared_ptr<IRenderer>& renderer) noexcept
         {
         }
 

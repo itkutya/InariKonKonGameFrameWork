@@ -1,8 +1,6 @@
-module;
-
-#include <cstdint>
-
 export module Dimension;
+
+import std;
 
 export namespace ikk
 {

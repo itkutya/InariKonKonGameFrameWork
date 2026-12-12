@@ -1,16 +1,10 @@
-module;
-
-#include <filesystem>
-#include <functional>
-#include <future>
-#include <optional>
-#include <utility>
-
 export module ResourceLoader;
 
+import std;
+
+import Asset;
 import NonConstructible;
 import ResourceTraits;
-import Asset;
 
 export namespace ikk
 {

@@ -3,9 +3,10 @@ export module Shader;
 import std;
 
 import Buffer;
-import Vector;
-import Matrix;
 import Error;
+import Log;
+import Matrix;
+import Vector;
 
 namespace ikk
 {
@@ -87,12 +88,19 @@ export namespace ikk
 
         template<UniformDataType U>
         void setUniform(const std::string& name, const U& data) noexcept;
+
+        template<class U> requires std::is_trivially_copyable_v<U>
+        void setUniformBufferObject(const std::string& name, const U& data) noexcept;
+
+        const std::unordered_map<std::string, std::pair<Buffer, Buffer::Descriptor>>& getUniformBuffers() const noexcept;
+        const std::unordered_map<std::string, std::vector<std::byte>>& getUniformBufferObjects() const noexcept;
     private:
         ShaderType m_type = T;
         std::filesystem::path m_path = "";
         std::string m_source = {};
 
         std::unordered_map<std::string, std::pair<Buffer, Buffer::Descriptor>> m_uniformBuffers{};
+        std::unordered_map<std::string, std::vector<std::byte>> m_uniformBufferObjects{};
     };
 
     struct BuiltInShaders
@@ -195,15 +203,46 @@ namespace ikk
     template<UniformDataType U>
     void Shader<T>::setUniform(const std::string& name, const U& data) noexcept
     {
+        if (const auto it = this->m_uniformBuffers.find(name); it != this->m_uniformBuffers.end())
+        {
+            Buffer& buffer = it->second.first;
+            const Buffer::Descriptor& descriptor = it->second.second;
+            if (buffer.contains<U>(descriptor))
+            {
+                buffer.set(descriptor, data);
+                return;
+            }
+        }
+
+        Buffer buffer{};
+        if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
+            this->m_uniformBuffers.insert_or_assign(name, std::make_pair(std::move(buffer), descriptor.value()));
+    }
+
+    template<ShaderType T>
+    template<class U> requires std::is_trivially_copyable_v<U>
+    void Shader<T>::setUniformBufferObject(const std::string& name, const U& data) noexcept
+    {
         try
         {
-            Buffer buffer{};
-            if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
-                this->m_uniformBuffers[name] = std::make_pair(buffer, descriptor.value());
+            const auto bytes = std::as_bytes(std::span{std::addressof(data), 1});
+            this->m_uniformBufferObjects[name].assign(bytes.begin(), bytes.end());
         }
         catch (...)
         {
-            this->m_uniformBuffers.erase(name);
+            Log::Error("Failed to store uniform buffer object '{}'.", name);
         }
+    }
+
+    template<ShaderType T>
+    const std::unordered_map<std::string, std::vector<std::byte>>& Shader<T>::getUniformBufferObjects() const noexcept
+    {
+        return this->m_uniformBufferObjects;
+    }
+
+    template<ShaderType T>
+    const std::unordered_map<std::string, std::pair<Buffer, Buffer::Descriptor>>& Shader<T>::getUniformBuffers() const noexcept
+    {
+        return this->m_uniformBuffers;
     }
 }

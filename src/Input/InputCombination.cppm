@@ -1,17 +1,12 @@
-module;
-
-#include <algorithm>
-#include <cassert>
-#include <ranges>
-#include <variant>
-#include <vector>
-
 export module InputCombination;
 
-import TypeUtils;
+import std;
+
+import Assert;
 import Joystick;
 import Keyboard;
 import Mouse;
+import TypeUtils;
 
 export namespace ikk
 {
@@ -69,7 +64,7 @@ export namespace ikk
     [[nodiscard]] constexpr InputCombination operator+(T lhs, U rhs) noexcept;
 
     template<InputType U>
-    [[nodiscard]] constexpr InputCombination operator+(const InputCombination& lhs, U rhs) noexcept;
+    [[nodiscard]] constexpr InputCombination operator+(InputCombination lhs, U rhs) noexcept;
 }
 
 namespace ikk
@@ -145,10 +140,9 @@ namespace ikk
     }
 
     template<InputType T>
-    constexpr InputCombination operator+(const InputCombination& lhs, T rhs) noexcept
+    constexpr InputCombination operator+(InputCombination lhs, T rhs) noexcept
     {
-        InputCombination out{lhs};
-        out.add(rhs);
-        return out;
+        lhs.add(rhs);
+        return lhs;
     }
 }

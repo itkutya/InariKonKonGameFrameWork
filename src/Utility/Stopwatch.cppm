@@ -1,8 +1,6 @@
-module;
-
-#include <chrono>
-
 export module Stopwatch;
+
+import std;
 
 import Time;
 

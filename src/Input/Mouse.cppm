@@ -1,9 +1,6 @@
-module;
-
-#include <cstdint>
-#include <string_view>
-
 export module Mouse;
+
+import std;
 
 import NonConstructible;
 

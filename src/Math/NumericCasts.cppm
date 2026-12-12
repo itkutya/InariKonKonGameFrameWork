@@ -1,8 +1,6 @@
-module;
-
-#include <cstdint>
-
 export module NumericCasts;
+
+import std;
 
 namespace ikk
 {

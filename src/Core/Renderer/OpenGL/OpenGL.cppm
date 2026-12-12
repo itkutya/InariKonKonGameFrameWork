@@ -1,23 +1,24 @@
 module;
 
-#include "glad/gl.h"
-
+#define GLFW_INCLUDE_NONE
 #include "GLFW/glfw3.h"
+
+#include "glad/gl.h"
 
 export module OpenGL;
 
 import std;
 
-import ShaderProgram;
-import ObjectBuffers;
-
-import NumericCasts;
-import DebugUtils;
-import Renderer;
-import Material;
 import Color;
-import Mesh;
+import DebugUtils;
+
 import Log;
+import Material;
+import Mesh;
+import NumericCasts;
+import ObjectBuffers;
+import Renderer;
+import ShaderProgram;
 
 export namespace ikk
 {
@@ -70,8 +71,13 @@ namespace ikk
         if (gladLoadGL(glfwGetProcAddress) == 0)
         {
             Log::Error("Failed to initialize OpenGL context.");
+            this->m_window = nullptr;
             return;
         }
+
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(this->m_window, &width, &height);
+        this->resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
 
         // glEnable(GL_CULL_FACE);
         // glCullFace(GL_BACK);
@@ -96,9 +102,7 @@ namespace ikk
                     case GL_DEBUG_SEVERITY_LOW:
                         Log::Warning("GL: {}", message);
                         break;
-                    case GL_DEBUG_SEVERITY_NOTIFICATION:
-                        Log::Info("GL: {}", message);
-                        break;
+                    case GL_DEBUG_SEVERITY_NOTIFICATION: [[fallthrough]];
                     default:
                         Log::Info("GL: {}", message);
                         break;
@@ -111,15 +115,26 @@ namespace ikk
 
     void OpenGL::destroy() noexcept
     {
+        if (m_window != nullptr)
+        {
+            glfwMakeContextCurrent(m_window);
+            m_objectBuffers.clear();
+            m_shaderPrograms.clear();
+            m_window = nullptr;
+        }
     }
 
     void OpenGL::resize(std::uint32_t width, std::uint32_t height) noexcept
     {
+        if (m_window == nullptr)
+            return;
         glViewport(0, 0, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height));
     }
 
     bool OpenGL::beginFrame(const Color& clearColor) noexcept
     {
+        if (m_window == nullptr || glfwGetCurrentContext() != m_window)
+            return false;
         glClearColor(
             F32(clearColor.r) / F32(std::numeric_limits<std::uint8_t>::max()),
             F32(clearColor.g) / F32(std::numeric_limits<std::uint8_t>::max()),
@@ -131,12 +146,14 @@ namespace ikk
 
     void OpenGL::endFrame() noexcept
     {
-        glfwSwapBuffers(this->m_window);
+        if (m_window != nullptr)
+            glfwSwapBuffers(this->m_window);
     }
 
     void OpenGL::draw(const Mesh& mesh, const Material& material) noexcept
     {
-        if (mesh.vertexBuffer.vertexCount() == 0)
+        if (m_window == nullptr || glfwGetCurrentContext() != m_window || mesh.vertexBuffer.vertexCount() == 0 ||
+            material.vertexShader == nullptr || material.fragmentShader == nullptr)
             return;
 
         auto shaderIt = this->m_shaderPrograms.find(&material);
@@ -153,6 +170,16 @@ namespace ikk
 
         shaderProgram.bind();
         objectBuffers.bind();
+
+        for (const auto& [name, obj] : material.vertexShader->getUniformBuffers())
+            shaderProgram.setUniform(name, obj);
+        for (const auto& [name, data] : material.vertexShader->getUniformBufferObjects())
+            shaderProgram.setUniformBufferObject(name, data);
+
+        for (const auto& [name, obj] : material.fragmentShader->getUniformBuffers())
+            shaderProgram.setUniform(name, obj);
+        for (const auto& [name, data] : material.fragmentShader->getUniformBufferObjects())
+            shaderProgram.setUniformBufferObject(name, data);
 
         if (objectBuffers.hasIndexBuffer())
             glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indexBuffer.size()), GL_UNSIGNED_INT, nullptr);

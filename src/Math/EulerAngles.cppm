@@ -1,7 +1,7 @@
 export module EulerAngles;
 
-import Number;
 import Angle;
+import Number;
 
 export namespace ikk
 {

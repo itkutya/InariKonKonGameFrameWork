@@ -1,27 +1,26 @@
-module;
-
-#include <ranges>
-#include <utility>
-#include <vector>
-
 export module EventManager;
 
-import NonCopyable;
+import std;
+
 import Event;
 
 export namespace ikk
 {
-    class EventManager final : NonCopyable
+    class EventManager final
     {
     public:
         EventManager() noexcept = default;
 
+        EventManager(const EventManager&) noexcept = default;
         EventManager(EventManager&&) noexcept = default;
+
+        EventManager& operator=(const EventManager&) noexcept = default;
         EventManager& operator=(EventManager&&) noexcept = default;
 
         ~EventManager() noexcept = default;
 
         void push(const Event& event) noexcept;
+        void push(Event&& event) noexcept;
         template<std::ranges::input_range Rng>
         void push_range(Rng&& rng) noexcept;
         void pop() noexcept;
@@ -48,9 +47,16 @@ namespace ikk
         this->m_events.push_back(event);
     }
 
+    void EventManager::push(Event&& event) noexcept
+    {
+        this->m_events.push_back(std::move(event));
+    }
+
     template<std::ranges::input_range Rng>
     void EventManager::push_range(Rng&& rng) noexcept
     {
+        if constexpr (std::ranges::sized_range<Rng>)
+            this->m_events.reserve(this->m_events.size() + std::ranges::size(rng));
         this->m_events.append_range(std::forward<Rng>(rng));
     }
 
