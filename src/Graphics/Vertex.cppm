@@ -149,13 +149,24 @@ namespace ikk
     {
         static_assert(sizeof...(Attributes) > 0);
 
-        const auto alignUp = [](std::size_t value, std::size_t align) noexcept -> std::size_t
+        std::size_t size = 0;
+        std::size_t maxAlignment = 1;
+
+        const auto alignUp = [](std::size_t value, std::size_t alignment) noexcept
             {
-                return (value + align - 1) & ~(align - 1);
+                return (value + alignment - 1) & ~(alignment - 1);
             };
 
-        std::size_t size = 0;
-        ((size = alignUp(size, alignof(std::remove_cvref_t<Attributes>)) + sizeof(std::remove_cvref_t<Attributes>)), ...);
-        return size;
+        ([&]<class T> ()
+            {
+                using Type = std::remove_cvref_t<T>;
+
+                size = alignUp(size, alignof(Type));
+                size += sizeof(Type);
+
+                maxAlignment = std::max(alignof(Type), maxAlignment);
+            }.template operator()<Attributes>(), ...);
+
+        return alignUp(size, maxAlignment);
     }
 }

@@ -13,7 +13,7 @@ export namespace ikk
         RowMajor, ColumnMajor
     };
 
-    template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O = MatrixOrdering::RowMajor>
+    template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O = MatrixOrdering::ColumnMajor>
     class [[nodiscard]] Mat final
     {
         static_assert(Rows >= 1 && Cols >= 1, "Matrix must have at least one row and column");

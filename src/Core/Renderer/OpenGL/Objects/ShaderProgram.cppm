@@ -229,7 +229,7 @@ namespace ikk
         if (location < 0)
             return;
 
-        glUniformMatrix4fv(location, 1, GL_TRUE, &(*value)[0, 0]);
+        glUniformMatrix4fv(location, 1, GL_FALSE, &(*value)[0, 0]);
     }
 
     void ShaderProgram::setUniformBufferObject(const std::string& name, std::span<const std::byte> data) noexcept

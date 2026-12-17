@@ -22,9 +22,10 @@ export namespace ikk
     class [[nodiscard]] VertexBuffer final
     {
     public:
-        using VertexLayout = std::vector<Vertex::Descriptor>;
+        using Layout = std::vector<Vertex::Descriptor>;
 
         [[nodiscard]] constexpr VertexBuffer() noexcept = default;
+        explicit VertexBuffer(std::vector<Vertex> vertices, Layout attributes) noexcept;
 
         template<class... Attributes, class... Vertices>
             requires (sizeof...(Attributes) > 0) && (std::same_as<std::remove_cvref_t<Vertices>, typename VertexFormat<Attributes...>::Types> && ...)
@@ -41,11 +42,14 @@ export namespace ikk
         [[nodiscard]] constexpr const Vertex& operator[](std::size_t index) const noexcept;
         [[nodiscard]] constexpr Vertex& operator[](std::size_t index) noexcept;
 
+        void append(const Vertex& vertex) noexcept;
+        void append_range(std::span<const Vertex> range) noexcept;
+
         [[nodiscard]] constexpr std::size_t size() const noexcept;
         [[nodiscard]] constexpr std::size_t stride() const noexcept;
         [[nodiscard]] constexpr std::size_t vertexCount() const noexcept;
 
-        [[nodiscard]] constexpr const VertexLayout& getAttributes() const noexcept;
+        [[nodiscard]] constexpr const Layout& getAttributes() const noexcept;
 
         [[nodiscard]] constexpr std::span<const Vertex> vertices() const noexcept;
         [[nodiscard]] constexpr std::span<Vertex> vertices() noexcept;
@@ -57,13 +61,24 @@ export namespace ikk
         [[nodiscard]] constexpr std::vector<Vertex>::iterator end() noexcept;
     private:
         std::vector<Vertex> m_vertices{};
-        VertexLayout m_attributes{};
+        Layout m_attributes{};
         std::size_t m_stride{};
     };
 }
 
 namespace ikk
 {
+    VertexBuffer::VertexBuffer(std::vector<Vertex> vertices, Layout attributes) noexcept
+        : m_vertices(std::move(vertices)), m_attributes(std::move(attributes))
+    {
+        this->m_stride = this->m_vertices.empty() ? 0 : this->m_vertices.front().size();
+        assert(std::ranges::all_of(this->m_vertices,
+            [this](const Vertex& vertex) noexcept
+            {
+                return vertex.size() == this->m_stride;
+            }));
+    }
+
     template<class... Attributes, class... Vertices>
         requires (sizeof...(Attributes) > 0) && (std::same_as<std::remove_cvref_t<Vertices>, typename VertexFormat<Attributes...>::Types> && ...)
     constexpr VertexBuffer::VertexBuffer(std::tuple<Attributes...> first, Vertices&&... rest) noexcept
@@ -72,12 +87,12 @@ namespace ikk
         this->m_vertices.reserve(1 + sizeof...(Vertices));
 
         const auto append = [this](const auto& data)
+        {
+            std::apply([this](const Attributes&... attributes)
             {
-                std::apply([this](const Attributes&... attributes)
-                    {
-                        this->m_vertices.emplace_back(attributes...);
-                    }, data);
-            };
+                this->m_vertices.emplace_back(attributes...);
+            }, data);
+        };
 
         append(first);
         (append(std::forward<Vertices>(rest)), ...);
@@ -103,6 +118,35 @@ namespace ikk
         return this->m_vertices[index];
     }
 
+    void VertexBuffer::append(const Vertex& vertex) noexcept
+    {
+        if (this->m_vertices.empty())
+            this->m_stride = vertex.size();
+        //TODO: update attributes as well...
+
+        assert(vertex.size() == this->m_stride);
+
+        this->m_vertices.emplace_back(vertex);
+    }
+
+    void VertexBuffer::append_range(std::span<const Vertex> range) noexcept
+    {
+        if (range.empty())
+            return;
+
+        if (this->m_vertices.empty())
+            this->m_stride = range.front().size();
+        //TODO: update attributes as well...
+
+        assert(std::ranges::all_of(range,
+            [this](const Vertex& vertex) noexcept
+            {
+                return vertex.size() == this->m_stride;
+            }));
+
+        this->m_vertices.append_range(range);
+    }
+
     constexpr std::size_t VertexBuffer::size() const noexcept
     {
         return this->stride() * this->vertexCount();
@@ -118,7 +162,7 @@ namespace ikk
         return this->m_vertices.size();
     }
 
-    constexpr const VertexBuffer::VertexLayout& VertexBuffer::getAttributes() const noexcept
+    constexpr const VertexBuffer::Layout& VertexBuffer::getAttributes() const noexcept
     {
         return this->m_attributes;
     }

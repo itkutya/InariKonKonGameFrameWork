@@ -1,5 +1,6 @@
 add_executable(ExampleApp ExampleApp.cpp)
 target_link_libraries(ExampleApp PRIVATE InariKonKon::InariKonKon)
+file(COPY ${CMAKE_CURRENT_LIST_DIR}/../assets DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 
 add_executable(TimeExample TimeExamples.cpp)
 target_link_libraries(TimeExample PRIVATE InariKonKon::InariKonKon)

@@ -2,6 +2,8 @@ include(FetchContent)
 
 add_library(Dependencies INTERFACE)
 
+find_package(Threads REQUIRED)
+
 FetchContent_Declare(
   fmt
   GIT_REPOSITORY https://github.com/fmtlib/fmt.git
@@ -30,6 +32,25 @@ FetchContent_Declare(
   GIT_TAG v4.0.0)
 FetchContent_MakeAvailable(entt)
 
+set(ASSIMP_BUILD_TESTS
+    OFF
+    CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ASSIMP_TOOLS
+    OFF
+    CACHE BOOL "" FORCE)
+set(ASSIMP_INSTALL
+    OFF
+    CACHE BOOL "" FORCE)
+set(ASSIMP_WARNINGS_AS_ERRORS
+    OFF
+    CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  assimp
+  GIT_REPOSITORY https://github.com/assimp/assimp.git
+  GIT_TAG v6.0.6
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(assimp)
+
 find_package(Vulkan 1.4.313 REQUIRED shaderc_combined)
 
 FetchContent_Declare(
@@ -55,10 +76,12 @@ set(EXTERNAL_LIBRARIES
     spdlog::spdlog
     glfw
     EnTT::EnTT
+    assimp::assimp
     Vulkan::Vulkan
     Vulkan::shaderc_combined
     GPUOpen::VulkanMemoryAllocator
     OpenGL::GL
-    glad_gl_core_46)
+    glad_gl_core_46
+    Threads::Threads)
 
 target_link_libraries(Dependencies INTERFACE ${EXTERNAL_LIBRARIES})

@@ -8,3 +8,4 @@ export import Material;
 export import Shader;
 export import Camera;
 export import Buffer;
+export import Model;

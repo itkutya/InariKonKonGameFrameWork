@@ -1,7 +1,5 @@
 export module CommonVertexAttributes;
 
-import std;
-
 import Color;
 import Vector;
 

@@ -101,20 +101,22 @@ namespace ikk
 
         glBindVertexArray(this->m_vertexArray);
 
-        std::vector<std::byte> vertexData(mesh.vertexBuffer.size());
-        std::size_t vertexOffset = 0;
-        for (const Vertex& vertex : mesh.vertexBuffer.vertices())
+        const std::span<const Vertex> vertices = mesh.vertices();
+        const std::size_t stride = vertices.empty() ? 0 : vertices.front().size();
+
+        std::vector<std::byte> vertexData{};
+        vertexData.reserve(vertices.size() * stride);
+
+        for (const Vertex& vertex : vertices)
         {
-            const auto bytes = vertex.data();
-            std::memcpy(vertexData.data() + vertexOffset, bytes.data(), bytes.size());
-            vertexOffset += bytes.size();
+            const std::span<const std::byte> bytes = vertex.data();
+            std::ranges::copy(bytes, std::back_inserter(vertexData));
         }
 
         glBindBuffer(GL_ARRAY_BUFFER, this->m_vertexBuffer);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertexData.size()), vertexData.data(), GL_STATIC_DRAW);
 
-        const VertexBuffer::VertexLayout& attributes = mesh.vertexBuffer.getAttributes();
-        const GLsizei stride = static_cast<GLsizei>(mesh.vertexBuffer.stride());
+        const VertexBuffer::Layout& attributes = mesh.getAttributes();
         GLuint index{};
 
         for (const Vertex::Descriptor& attribute : attributes)
@@ -129,13 +131,14 @@ namespace ikk
             if (const bool isInteger = format->attributeType == AttributeType::Int || format->attributeType == AttributeType::UnsignedInt;
                 isInteger == true)
             {
-                glVertexAttribIPointer(index, format->componentCount, std::to_underlying(format->attributeType), stride, offset);
+                glVertexAttribIPointer(index, format->componentCount, std::to_underlying(format->attributeType),
+                    static_cast<GLsizei>(stride), offset);
             }
             else
             {
                 glVertexAttribPointer(index, format->componentCount, std::to_underlying(format->attributeType),
                     format->attributeType == AttributeType::UnsignedByte ? GL_TRUE : GL_FALSE,
-                    stride, offset);
+                    static_cast<GLsizei>(stride), offset);
             }
 
 
@@ -143,13 +146,13 @@ namespace ikk
             ++index;
         }
 
-        if (mesh.indexBuffer.empty() == false)
+        if (mesh.indices().empty() == false)
         {
             glGenBuffers(1, &this->m_indexBuffer);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, this->m_indexBuffer);
             glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                static_cast<GLsizeiptr>(mesh.indexBuffer.size() * sizeof(std::uint32_t)),
-                mesh.indexBuffer.data(), GL_STATIC_DRAW);
+                static_cast<GLsizeiptr>(mesh.indices().size() * sizeof(std::uint32_t)),
+                mesh.indices().data(), GL_STATIC_DRAW);
         }
     }
 

@@ -4,9 +4,10 @@ constexpr std::string_view vertexSource = R"(
             #version 460 core
 
             layout(location = 0) in vec3 position;
-            layout(location = 1) in vec4 color;
+            layout(location = 1) in vec3 normal;
+            layout(location = 2) in vec2 uv;
 
-            layout(location = 0) out vec4 fragColor;
+            layout(location = 0) out vec3 fragmentNormal;
 
             layout (std140) uniform Matrices
             {
@@ -18,18 +19,21 @@ constexpr std::string_view vertexSource = R"(
             void main()
             {
                 gl_Position = projection * view * model * vec4(position, 1.0);
-                fragColor = color;
+                fragmentNormal = mat3(transpose(inverse(model))) * normal;
             })";
 
 constexpr std::string_view fragmentSource = R"(
             #version 460 core
 
-            layout(location = 0) in vec4 fragColor;
+            layout(location = 0) in vec3 fragmentNormal;
             layout(location = 0) out vec4 outColor;
 
             void main()
             {
-                outColor = fragColor;
+                vec3 lightDirection = normalize(vec3(-0.4, 0.7, 1.0));
+                float diffuse = max(dot(normalize(fragmentNormal), lightDirection), 0.0);
+                float lighting = 0.30 + 0.70 * diffuse;
+                outColor = vec4(vec3(lighting), 1.0);
             })";
 
 struct TestScene : public ikk::IScene
@@ -39,13 +43,12 @@ struct TestScene : public ikk::IScene
     ikk::EntityManager entityManager{};
 
     ikk::Entity entity{};
-    ikk::Mesh mesh{};
-    ikk::Material material{};
+    ikk::Model model{};
 
     ikk::Camera camera{};
 
-    ikk::Shader<ikk::ShaderType::Vertex> vertexShader{vertexSource};
-    ikk::Shader<ikk::ShaderType::Fragment> fragmentShader{fragmentSource};
+    ikk::VertexShader vertexShader{vertexSource};
+    ikk::FragmentShader fragmentShader{fragmentSource};
 
     explicit TestScene(ikk::Application* app) noexcept
         : app{app}
@@ -56,25 +59,22 @@ struct TestScene : public ikk::IScene
     {
         ikk::Log::Info("Scene created!");
 
-        mesh.vertexBuffer = ikk::VertexBuffer
-            {
-                ikk::vertex(ikk::Position3D{ -1.f, -1.f, 0.f }, ikk::Color::Teto()),
-                ikk::vertex(ikk::Position3D{  1.f, -1.f, 0.f }, ikk::Color::Miku()),
-                ikk::vertex(ikk::Position3D{  1.f,  1.f, 0.f }, ikk::Color::Rin()),
-                ikk::vertex(ikk::Position3D{ -1.f,  1.f, 0.f }, ikk::Color::CornflowerBlue())
-            };
-        mesh.indexBuffer =
-            {
-                0, 1, 2,
-                2, 3, 0
-            };
+        try
+        {
+            model = ikk::Model{ "assets/blue_archivekasumizawa_miyu/scene.gltf" };
+        }
+        catch (const std::exception& error)
+        {
+            ikk::Log::Error("Failed to load Miyu model: {}", error.what());
+            return;
+        }
 
-        material.vertexShader = &vertexShader;
-        material.fragmentShader = &fragmentShader;
-
-        entity = this->entityManager.createEntity();
-        entity.addComponent<ikk::MeshRenderer>(mesh, material);
-        entity.addComponent<ikk::Transform3D>(ikk::Vec3f{ 0.f, 0.f, 5.f });
+        // material.vertexShader = &vertexShader;
+        // material.fragmentShader = &fragmentShader;
+        //
+        // entity = this->entityManager.createEntity();
+        // entity.addComponent<ikk::MeshRenderer>(mesh, material);
+        // entity.addComponent<ikk::Transform3D>(ikk::Vec3f{ 0.f, -1.f, 5.f }, ikk::EulerAnglesDegf{.yaw = ikk::Degree{180.f}}, ikk::Vec3f{1.f});
 
         struct Matrices
         {
@@ -87,8 +87,8 @@ struct TestScene : public ikk::IScene
         const auto view = this->camera.getViewMatrix();
         vertexShader.setUniformBufferObject("Matrices", Matrices
             {
-                .projection = proj.transposed(),
-                .view = view.transposed()
+                .projection = proj,
+                .view = view
             });
 
         const ikk::Mat4x4f model = this->entity.getComponent<ikk::Transform3D>()->getWorldMatrix();

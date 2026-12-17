@@ -19,6 +19,7 @@ import NumericCasts;
 import ObjectBuffers;
 import Renderer;
 import ShaderProgram;
+import Vertex;
 
 export namespace ikk
 {
@@ -82,8 +83,9 @@ namespace ikk
         // glEnable(GL_CULL_FACE);
         // glCullFace(GL_BACK);
         // glFrontFace(GL_CCW);
-        // glEnable(GL_DEPTH_TEST);
-        // glDepthFunc(GL_LESS);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
 
         if constexpr (isDebugBuild() == true)
         {
@@ -152,7 +154,7 @@ namespace ikk
 
     void OpenGL::draw(const Mesh& mesh, const Material& material) noexcept
     {
-        if (m_window == nullptr || glfwGetCurrentContext() != m_window || mesh.vertexBuffer.vertexCount() == 0 ||
+        if (m_window == nullptr || glfwGetCurrentContext() != m_window || mesh.vertices().empty() ||
             material.vertexShader == nullptr || material.fragmentShader == nullptr)
             return;
 
@@ -182,8 +184,8 @@ namespace ikk
             shaderProgram.setUniformBufferObject(name, data);
 
         if (objectBuffers.hasIndexBuffer())
-            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indexBuffer.size()), GL_UNSIGNED_INT, nullptr);
+            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices().size()), GL_UNSIGNED_INT, nullptr);
         else
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.vertexBuffer.vertexCount()));
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.vertices().size()));
     }
 }

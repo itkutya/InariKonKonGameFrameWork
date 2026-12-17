@@ -103,46 +103,8 @@ export namespace ikk
         std::unordered_map<std::string, std::vector<std::byte>> m_uniformBufferObjects{};
     };
 
-    struct BuiltInShaders
-    {
-        struct Colored2D
-        {
-            inline static Shader<ShaderType::Vertex> vertex
-                {std::string_view{
-                    R"(
-                    #version 460 core
-
-                    layout(location = 0) in vec2 inPosition;
-                    layout(location = 1) in vec4 inColor;
-
-                    layout(location = 0) out vec4 fragColor;
-
-                    void main()
-                    {
-                        gl_Position = vec4(inPosition, 0.0, 1.0);
-                        fragColor = inColor;
-                    })"
-                }};
-            inline static Shader<ShaderType::Fragment> fragment
-                {std::string_view{
-                    R"(
-                    #version 460 core
-
-                    layout(location = 0) in vec4 fragColor;
-                    layout(location = 0) out vec4 outColor;
-
-                    void main()
-                    {
-                        outColor = fragColor;
-                    })"
-                }};
-        };
-
-        //TODO:
-        struct SkyBox
-        {
-        };
-    };
+    using VertexShader   = Shader<ShaderType::Vertex>;
+    using FragmentShader = Shader<ShaderType::Fragment>;
 }
 
 namespace ikk
@@ -186,7 +148,8 @@ namespace ikk
     template<ShaderType T>
     void Shader<T>::saveToFile(const std::filesystem::path& path) const noexcept
     {
-        if (this->m_source.empty() == true) return;
+        if (this->m_source.empty() == true)
+            return;
 
         std::ofstream file{ path, std::ios::binary | std::ios::trunc };
         file.write(this->m_source.data(), static_cast<std::streamsize>(this->m_source.size()));
@@ -203,20 +166,25 @@ namespace ikk
     template<UniformDataType U>
     void Shader<T>::setUniform(const std::string& name, const U& data) noexcept
     {
-        if (const auto it = this->m_uniformBuffers.find(name); it != this->m_uniformBuffers.end())
+        try
         {
-            Buffer& buffer = it->second.first;
-            const Buffer::Descriptor& descriptor = it->second.second;
-            if (buffer.contains<U>(descriptor))
+            if (const auto it = this->m_uniformBuffers.find(name); it != this->m_uniformBuffers.end())
             {
-                buffer.set(descriptor, data);
-                return;
+                if (auto& [buffer, descriptor] = it->second; buffer.template contains<U>(descriptor))
+                {
+                    buffer.set(descriptor, data);
+                    return;
+                }
             }
-        }
 
-        Buffer buffer{};
-        if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
-            this->m_uniformBuffers.insert_or_assign(name, std::make_pair(std::move(buffer), descriptor.value()));
+            Buffer buffer{};
+            if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
+                this->m_uniformBuffers.insert_or_assign(name, std::make_pair(buffer, descriptor.value()));
+        }
+        catch (...)
+        {
+            Log::Error("Failed to set uniform value '{}'.", name);
+        }
     }
 
     template<ShaderType T>
@@ -225,7 +193,7 @@ namespace ikk
     {
         try
         {
-            const auto bytes = std::as_bytes(std::span{std::addressof(data), 1});
+            const std::span bytes = std::as_bytes(std::span{std::addressof(data), 1});
             this->m_uniformBufferObjects[name].assign(bytes.begin(), bytes.end());
         }
         catch (...)
@@ -235,14 +203,14 @@ namespace ikk
     }
 
     template<ShaderType T>
-    const std::unordered_map<std::string, std::vector<std::byte>>& Shader<T>::getUniformBufferObjects() const noexcept
-    {
-        return this->m_uniformBufferObjects;
-    }
-
-    template<ShaderType T>
     const std::unordered_map<std::string, std::pair<Buffer, Buffer::Descriptor>>& Shader<T>::getUniformBuffers() const noexcept
     {
         return this->m_uniformBuffers;
+    }
+
+    template<ShaderType T>
+    const std::unordered_map<std::string, std::vector<std::byte>>& Shader<T>::getUniformBufferObjects() const noexcept
+    {
+        return this->m_uniformBufferObjects;
     }
 }
