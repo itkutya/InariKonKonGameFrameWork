@@ -2,8 +2,11 @@ export module Mesh;
 
 import std;
 
-import VertexBuffer;
+import Entity;
+import EntityContext;
+import Transform;
 import Vertex;
+import VertexBuffer;
 
 export namespace ikk
 {
@@ -13,7 +16,7 @@ export namespace ikk
     {
     public:
         [[nodiscard]] Mesh() noexcept = default;
-        [[nodiscard]] explicit Mesh(VertexBuffer vertices, IndexBuffer indices = {}) noexcept;
+        [[nodiscard]] explicit Mesh(const EntityCreationKey& key, VertexBuffer vertices, IndexBuffer indices = {}, Transform3D transform = {}) noexcept;
 
         Mesh(const Mesh&) noexcept = default;
         Mesh(Mesh&&) noexcept = default;
@@ -27,17 +30,22 @@ export namespace ikk
         [[nodiscard]] std::span<const std::uint32_t> indices() const noexcept;
 
         [[nodiscard]] const VertexBuffer::Layout& getAttributes() const noexcept;
+
+        [[nodiscard]] const Transform3D& getTransform() const noexcept;
     private:
         IndexBuffer m_indexBuffer{};
         VertexBuffer m_vertexBuffer{};
+        Entity m_entity{};
+        //TODO: Add mesh renderer here somehow (?)
     };
 }
 
 namespace ikk
 {
-    Mesh::Mesh(VertexBuffer  vertices, IndexBuffer  indices) noexcept
-        : m_indexBuffer(std::move(indices)), m_vertexBuffer(std::move(vertices))
+    Mesh::Mesh(const EntityCreationKey& key, VertexBuffer vertices, IndexBuffer indices, Transform3D transform) noexcept
+        : m_indexBuffer(std::move(indices)), m_vertexBuffer(std::move(vertices)), m_entity(key)
     {
+        this->m_entity.addComponent<Transform3D>(transform);
     }
 
     std::span<const Vertex> Mesh::vertices() const noexcept
@@ -53,5 +61,10 @@ namespace ikk
     const VertexBuffer::Layout& Mesh::getAttributes() const noexcept
     {
         return this->m_vertexBuffer.getAttributes();
+    }
+
+    const Transform3D& Mesh::getTransform() const noexcept
+    {
+        return *this->m_entity.getComponent<Transform3D>();
     }
 }

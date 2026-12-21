@@ -5,13 +5,10 @@ import std;
 import Event;
 import Flag;
 import InputCombination;
-
 import InputCommon;
-
 import InputState;
 import Joystick;
 import Keyboard;
-
 import Log;
 import Mouse;
 import PhysicalJoystick;

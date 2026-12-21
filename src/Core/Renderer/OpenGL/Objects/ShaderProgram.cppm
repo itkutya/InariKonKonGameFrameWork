@@ -9,7 +9,6 @@ import std;
 import Buffer;
 import Log;
 import Matrix;
-
 import Shader;
 
 export namespace ikk

@@ -1,15 +1,27 @@
-add_executable(ExampleApp ExampleApp.cpp)
-target_link_libraries(ExampleApp PRIVATE InariKonKon::InariKonKon)
-file(COPY ${CMAKE_CURRENT_LIST_DIR}/../assets DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+function(add_example TARGET_NAME SOURCE_FILE)
+  file(GLOB_RECURSE ASSET_FILES CONFIGURE_DEPENDS
+       "${CMAKE_SOURCE_DIR}/assets/*")
 
-add_executable(TimeExample TimeExamples.cpp)
-target_link_libraries(TimeExample PRIVATE InariKonKon::InariKonKon)
+  add_executable(${TARGET_NAME} ${SOURCE_FILE})
 
-add_executable(MathExample MathExamples.cpp)
-target_link_libraries(MathExample PRIVATE InariKonKon::InariKonKon)
+  target_link_libraries(${TARGET_NAME} PRIVATE InariKonKon::InariKonKon)
 
-add_executable(UtilityExample UtilityExamples.cpp)
-target_link_libraries(UtilityExample PRIVATE InariKonKon::InariKonKon)
+  set_property(
+    TARGET ${TARGET_NAME}
+    APPEND
+    PROPERTY LINK_DEPENDS "${ASSET_FILES}")
 
-add_executable(InputExample InputExamples.cpp)
-target_link_libraries(InputExample PRIVATE InariKonKon::InariKonKon)
+  add_custom_command(
+    TARGET ${TARGET_NAME}
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:${TARGET_NAME}>/assets"
+    COMMENT "Copying assets for ${TARGET_NAME}"
+    VERBATIM)
+endfunction()
+
+add_example(ExampleApp ExampleApp.cpp)
+add_example(TimeExample TimeExamples.cpp)
+add_example(MathExample MathExamples.cpp)
+add_example(UtilityExample UtilityExamples.cpp)
+add_example(InputExample InputExamples.cpp)

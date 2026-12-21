@@ -3,7 +3,6 @@ export module InputState;
 import std;
 
 import Flag;
-
 import InputCommon;
 import Joystick;
 

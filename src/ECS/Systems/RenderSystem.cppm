@@ -3,6 +3,7 @@ export module RenderSystem;
 import std;
 
 import Entity;
+import Mesh;
 import MeshRenderer;
 import Renderer;
 import Transform;
@@ -23,7 +24,9 @@ export namespace ikk
             else if (const Transform3D* transform3D = entity.getComponent<Transform3D>(); transform3D != nullptr)
                 drawable.material.vertexShader->setUniform("model", transform3D->getWorldMatrix());
 
-            this->renderer->draw(drawable.mesh, drawable.material);
+            if (drawable.meshes != nullptr)
+                for (const Mesh& mesh : *drawable.meshes)
+                    this->renderer->draw(mesh, drawable.material);
         }
     };
 }

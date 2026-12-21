@@ -163,6 +163,11 @@ export namespace ikk
     private:
         std::array<T, Rows * Cols> m_data{};
 
+        [[nodiscard]] static constexpr bool tryInvert3x3ByCofactors(Mat& matrix) noexcept
+            requires (Rows == 3 && FloatingPointNumber<T>);
+        [[nodiscard]] static constexpr bool tryInvert4x4ByAdjugate(Mat& matrix) noexcept
+            requires (Rows == 4 && FloatingPointNumber<T>);
+
         [[nodiscard]] static constexpr std::size_t index(std::size_t row, std::size_t col) noexcept;
     };
 
@@ -480,57 +485,240 @@ namespace ikk
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
+    constexpr bool Mat<Rows, Cols, T, O>::tryInvert3x3ByCofactors(Mat& matrix) noexcept requires (Rows == 3 && FloatingPointNumber<T>)
+    {
+        const T m00 = matrix[0, 0], m01 = matrix[0, 1], m02 = matrix[0, 2];
+        const T m10 = matrix[1, 0], m11 = matrix[1, 1], m12 = matrix[1, 2];
+        const T m20 = matrix[2, 0], m21 = matrix[2, 1], m22 = matrix[2, 2];
+
+        const T cofactor00 = m11 * m22 - m12 * m21;
+        const T cofactor01 = m12 * m20 - m10 * m22;
+        const T cofactor02 = m10 * m21 - m11 * m20;
+
+        const T determinant = m00 * cofactor00 + m01 * cofactor01 + m02 * cofactor02;
+        if (isZero(determinant) == true)
+            return false;
+
+        const T inverseDeterminant = T{1} / determinant;
+        if (std::isfinite(inverseDeterminant) == false)
+            return false;
+
+        matrix[0, 0] = cofactor00 * inverseDeterminant;
+        matrix[0, 1] = (m02 * m21 - m01 * m22) * inverseDeterminant;
+        matrix[0, 2] = (m01 * m12 - m02 * m11) * inverseDeterminant;
+        matrix[1, 0] = cofactor01 * inverseDeterminant;
+        matrix[1, 1] = (m00 * m22 - m02 * m20) * inverseDeterminant;
+        matrix[1, 2] = (m02 * m10 - m00 * m12) * inverseDeterminant;
+        matrix[2, 0] = cofactor02 * inverseDeterminant;
+        matrix[2, 1] = (m01 * m20 - m00 * m21) * inverseDeterminant;
+        matrix[2, 2] = (m00 * m11 - m01 * m10) * inverseDeterminant;
+        return true;
+    }
+
+    template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
+    constexpr bool Mat<Rows, Cols, T, O>::tryInvert4x4ByAdjugate(Mat& matrix) noexcept requires (Rows == 4 && FloatingPointNumber<T>)
+    {
+        std::array<T, 16> elements;
+        std::array<T, 16> adjugate;
+        for (std::size_t column = 0; column < 4; ++column)
+            for (std::size_t row = 0; row < 4; ++row)
+                elements[column * 4 + row] = matrix[row, column];
+
+        adjugate[0] =
+            elements[5] * elements[10] * elements[15] - elements[5] * elements[11] * elements[14]
+            - elements[9] * elements[6] * elements[15] + elements[9] * elements[7] * elements[14]
+            + elements[13] * elements[6] * elements[11] - elements[13] * elements[7] * elements[10];
+        adjugate[4] =
+            -elements[4] * elements[10] * elements[15] + elements[4] * elements[11] * elements[14]
+            + elements[8] * elements[6] * elements[15] - elements[8] * elements[7] * elements[14]
+            - elements[12] * elements[6] * elements[11] + elements[12] * elements[7] * elements[10];
+        adjugate[8] =
+            elements[4] * elements[9] * elements[15] - elements[4] * elements[11] * elements[13]
+            - elements[8] * elements[5] * elements[15] + elements[8] * elements[7] * elements[13]
+            + elements[12] * elements[5] * elements[11] - elements[12] * elements[7] * elements[9];
+        adjugate[12] =
+            -elements[4] * elements[9] * elements[14] + elements[4] * elements[10] * elements[13]
+            + elements[8] * elements[5] * elements[14] - elements[8] * elements[6] * elements[13]
+            - elements[12] * elements[5] * elements[10] + elements[12] * elements[6] * elements[9];
+        adjugate[1] =
+            -elements[1] * elements[10] * elements[15] + elements[1] * elements[11] * elements[14]
+            + elements[9] * elements[2] * elements[15] - elements[9] * elements[3] * elements[14]
+            - elements[13] * elements[2] * elements[11] + elements[13] * elements[3] * elements[10];
+        adjugate[5] =
+            elements[0] * elements[10] * elements[15] - elements[0] * elements[11] * elements[14]
+            - elements[8] * elements[2] * elements[15] + elements[8] * elements[3] * elements[14]
+            + elements[12] * elements[2] * elements[11] - elements[12] * elements[3] * elements[10];
+        adjugate[9] =
+            -elements[0] * elements[9] * elements[15] + elements[0] * elements[11] * elements[13]
+            + elements[8] * elements[1] * elements[15] - elements[8] * elements[3] * elements[13]
+            - elements[12] * elements[1] * elements[11] + elements[12] * elements[3] * elements[9];
+        adjugate[13] =
+            elements[0] * elements[9] * elements[14] - elements[0] * elements[10] * elements[13]
+            - elements[8] * elements[1] * elements[14] + elements[8] * elements[2] * elements[13]
+            + elements[12] * elements[1] * elements[10] - elements[12] * elements[2] * elements[9];
+        adjugate[2] =
+            elements[1] * elements[6] * elements[15] - elements[1] * elements[7] * elements[14]
+            - elements[5] * elements[2] * elements[15] + elements[5] * elements[3] * elements[14]
+            + elements[13] * elements[2] * elements[7] - elements[13] * elements[3] * elements[6];
+        adjugate[6] =
+            -elements[0] * elements[6] * elements[15] + elements[0] * elements[7] * elements[14]
+            + elements[4] * elements[2] * elements[15] - elements[4] * elements[3] * elements[14]
+            - elements[12] * elements[2] * elements[7] + elements[12] * elements[3] * elements[6];
+        adjugate[10] =
+            elements[0] * elements[5] * elements[15] - elements[0] * elements[7] * elements[13]
+            - elements[4] * elements[1] * elements[15] + elements[4] * elements[3] * elements[13]
+            + elements[12] * elements[1] * elements[7] - elements[12] * elements[3] * elements[5];
+        adjugate[14] =
+            -elements[0] * elements[5] * elements[14] + elements[0] * elements[6] * elements[13]
+            + elements[4] * elements[1] * elements[14] - elements[4] * elements[2] * elements[13]
+            - elements[12] * elements[1] * elements[6] + elements[12] * elements[2] * elements[5];
+        adjugate[3] =
+            -elements[1] * elements[6] * elements[11] + elements[1] * elements[7] * elements[10]
+            + elements[5] * elements[2] * elements[11] - elements[5] * elements[3] * elements[10]
+            - elements[9] * elements[2] * elements[7] + elements[9] * elements[3] * elements[6];
+        adjugate[7] =
+            elements[0] * elements[6] * elements[11] - elements[0] * elements[7] * elements[10]
+            - elements[4] * elements[2] * elements[11] + elements[4] * elements[3] * elements[10]
+            + elements[8] * elements[2] * elements[7] - elements[8] * elements[3] * elements[6];
+        adjugate[11] =
+            -elements[0] * elements[5] * elements[11] + elements[0] * elements[7] * elements[9]
+            + elements[4] * elements[1] * elements[11] - elements[4] * elements[3] * elements[9]
+            - elements[8] * elements[1] * elements[7] + elements[8] * elements[3] * elements[5];
+        adjugate[15] =
+            elements[0] * elements[5] * elements[10] - elements[0] * elements[6] * elements[9]
+            - elements[4] * elements[1] * elements[10] + elements[4] * elements[2] * elements[9]
+            + elements[8] * elements[1] * elements[6] - elements[8] * elements[2] * elements[5];
+
+        const T determinant = elements[0] * adjugate[0] + elements[1] * adjugate[4]
+            + elements[2] * adjugate[8] + elements[3] * adjugate[12];
+        if (isZero(determinant) == true)
+            return false;
+
+        const T inverseDeterminant = T{1} / determinant;
+        if (std::isfinite(inverseDeterminant) == false)
+            return false;
+
+        for (std::size_t column = 0; column < 4; ++column)
+            for (std::size_t row = 0; row < 4; ++row)
+                matrix[row, column] = adjugate[column * 4 + row] * inverseDeterminant;
+        return true;
+    }
+
+    template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>
     constexpr void Mat<Rows, Cols, T, O>::invert() noexcept requires (Rows == Cols)
     {
-        Mat<Rows, Cols, T, O> a = *this;
+        if constexpr (Rows == 3 && FloatingPointNumber<T> == true)
+        {
+            if (tryInvert3x3ByCofactors(*this) == true)
+                return;
+        }
+
+        if constexpr (Rows == 4 && FloatingPointNumber<T> == true)
+        {
+            if (tryInvert4x4ByAdjugate(*this) == true)
+                return;
+        }
+
         Mat<Rows, Cols, T, O> b = Mat<Rows, Cols, T, O>::Identity();
 
         for (std::size_t i = 0; i < Rows; ++i)
         {
-            T pivot = a[i, i];
+            T pivot = (*this)[i, i];
             if (isZero(pivot) == true)
             {
-                bool swapped = false;
+                std::size_t swapRow = i + 1;
                 for (std::size_t j = i + 1; j < Rows; ++j)
                 {
-                    if (isZero(a[j, i]) == false)
+                    if (isZero((*this)[j, i]) == false)
                     {
-                        for (std::size_t k = 0; k < Cols; ++k)
-                        {
-                            std::swap(a[i, k], a[j, k]);
-                            std::swap(b[i, k], b[j, k]);
-                        }
-
-                        pivot = a[i, i];
-                        swapped = true;
+                        swapRow = j;
                         break;
                     }
                 }
 
-                assert(swapped == true);
-            }
-
-            for (std::size_t k = 0; k < Cols; ++k)
-            {
-                a[i, k] /= pivot;
-                b[i, k] /= pivot;
-            }
-
-            for (std::size_t j = 0; j < Rows; ++j)
-            {
-                if (j == i)
-                    continue;
-
-                T factor = a[j, i];
-                for (std::size_t k = 0; k < Cols; ++k)
+                assert(swapRow < Rows);
+                if ((swapRow < Rows) == true)
                 {
-                    a[j, k] -= factor * a[i, k];
-                    b[j, k] -= factor * b[i, k];
+                    for (std::size_t k = 0; k < Rows; ++k)
+                    {
+                        std::swap((*this)[i, k], (*this)[swapRow, k]);
+                        std::swap(b[i, k], b[swapRow, k]);
+                    }
+                    pivot = (*this)[i, i];
+                }
+            }
+
+            if constexpr (FloatingPointNumber<T>)
+            {
+                const T inversePivot = T{1} / pivot;
+                (*this)[i, i] /= pivot;
+                if (std::isfinite(inversePivot) == true)
+                {
+                    for (std::size_t k = i + 1; k < Rows; ++k)
+                        (*this)[i, k] = (*this)[i, k] * inversePivot;
+                    for (std::size_t k = 0; k < Rows; ++k)
+                        b[i, k] = b[i, k] * inversePivot;
+                }
+                else
+                {
+                    for (std::size_t k = i + 1; k < Rows; ++k)
+                        (*this)[i, k] /= pivot;
+                    for (std::size_t k = 0; k < Rows; ++k)
+                        b[i, k] /= pivot;
+                }
+            }
+            else
+            {
+                (*this)[i, i] /= pivot;
+                for (std::size_t k = i + 1; k < Rows; ++k)
+                    (*this)[i, k] /= pivot;
+                for (std::size_t k = 0; k < Rows; ++k)
+                    b[i, k] /= pivot;
+            }
+
+            if constexpr (O == MatrixOrdering::ColumnMajor)
+            {
+                for (std::size_t k = i + 1; k < Rows; ++k)
+                {
+                    const T pivotValue = (*this)[i, k];
+                    for (std::size_t j = 0; j < i; ++j)
+                        (*this)[j, k] -= (*this)[j, i] * pivotValue;
+                    for (std::size_t j = i + 1; j < Rows; ++j)
+                        (*this)[j, k] -= (*this)[j, i] * pivotValue;
+                }
+
+                for (std::size_t k = 0; k < Rows; ++k)
+                {
+                    const T pivotValue = b[i, k];
+                    for (std::size_t j = 0; j < i; ++j)
+                        b[j, k] -= (*this)[j, i] * pivotValue;
+                    for (std::size_t j = i + 1; j < Rows; ++j)
+                        b[j, k] -= (*this)[j, i] * pivotValue;
+                }
+
+                for (std::size_t j = 0; j < i; ++j)
+                    (*this)[j, i] = T{0};
+                for (std::size_t j = i + 1; j < Rows; ++j)
+                    (*this)[j, i] = T{0};
+            }
+            else
+            {
+                for (std::size_t j = 0; j < Rows; ++j)
+                {
+                    if (j == i)
+                        continue;
+
+                    const T factor = (*this)[j, i];
+                    (*this)[j, i] = T{0};
+                    for (std::size_t k = i + 1; k < Rows; ++k)
+                        (*this)[j, k] -= factor * (*this)[i, k];
+                    for (std::size_t k = 0; k < Rows; ++k)
+                        b[j, k] -= factor * b[i, k];
                 }
             }
         }
 
-        *this = b;
+        *this = std::move(b);
     }
 
     template<std::size_t Rows, std::size_t Cols, Number T, MatrixOrdering O>

@@ -5,8 +5,8 @@ import std;
 import InputCommon;
 import Joystick;
 import Keyboard;
-
 import Mouse;
+
 import NonConstructible;
 import TypeUtils;
 import Vector;

@@ -19,6 +19,9 @@ export namespace ikk
             std::size_t offset{};
             std::size_t size{};
             std::size_t hash{};
+
+            [[nodiscard]] constexpr bool operator==(const Descriptor&) const noexcept = default;
+            [[nodiscard]] constexpr bool operator!=(const Descriptor&) const noexcept = default;
         };
 
         [[nodiscard]] constexpr Buffer() noexcept = default;

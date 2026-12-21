@@ -3,7 +3,6 @@ export module Transform;
 import std;
 
 import Angle;
-
 import Dimension;
 import EulerAngles;
 import Hierarchy;
@@ -74,6 +73,7 @@ export namespace ikk
 
         [[nodiscard]] constexpr const MatType& getLocalMatrix() const noexcept;
         [[nodiscard]] constexpr const MatType& getWorldMatrix() const noexcept;
+        [[nodiscard]] constexpr bool isDirty() const noexcept;
 
         [[nodiscard]] constexpr const PositionType& getLocalPosition() const noexcept;
         [[nodiscard]] constexpr const RotationType& getLocalRotation() const noexcept;
@@ -102,6 +102,9 @@ export namespace ikk
         constexpr void rotateLocal(Radian<float> radian) noexcept requires(D == Dimension::_2D);
         constexpr void rotateGlobal(Degree<float> degree) noexcept requires(D == Dimension::_2D);
         constexpr void rotateGlobal(Radian<float> radian) noexcept requires(D == Dimension::_2D);
+
+        constexpr void setLocalRotation(RotationType rotation) noexcept;
+        constexpr void setWorldRotation(RotationType rotation) noexcept;
 
         constexpr void setLocalScale(ScaleType scale) noexcept;
         constexpr void setWorldScale(ScaleType scale) noexcept;
@@ -202,6 +205,12 @@ namespace ikk
     }
 
     template<Dimension D>
+    constexpr bool Transform<D>::isDirty() const noexcept
+    {
+        return this->m_dirty;
+    }
+
+    template<Dimension D>
     constexpr const Transform<D>::PositionType& Transform<D>::getLocalPosition() const noexcept
     {
         return this->m_localPosition;
@@ -299,10 +308,9 @@ namespace ikk
             MatType inv = this->getParent()->getWorldMatrix().getInverse();
             HomogeneousVecType transformed{position};
             transformed[HomogeneousVecType::Dimension - 1] = 1.f;
-
             transformed = inv * transformed;
-            this->m_localPosition = PositionType{transformed};
-            this->markDirty();
+
+            this->setLocalPosition(PositionType{transformed});
         }
         else
             this->setLocalPosition(position);
@@ -380,6 +388,22 @@ namespace ikk
     }
 
     template<Dimension D>
+    constexpr void Transform<D>::setLocalRotation(RotationType rotation) noexcept
+    {
+        this->m_localRotation = rotation;
+        this->markDirty();
+    }
+
+    template<Dimension D>
+    constexpr void Transform<D>::setWorldRotation(RotationType rotation) noexcept
+    {
+        if (this->getParent() != nullptr)
+            this->setLocalRotation(this->getParent()->getWorldRotation().inverse() * rotation);
+        else
+            this->setLocalRotation(rotation);
+    }
+
+    template<Dimension D>
     constexpr void Transform<D>::setLocalScale(ScaleType scale) noexcept
     {
         this->m_localScale = scale;
@@ -390,10 +414,7 @@ namespace ikk
     constexpr void Transform<D>::setWorldScale(ScaleType scale) noexcept
     {
         if (this->getParent() != nullptr && isZero(this->getParent()->getWorldScale().length()) == false)
-        {
-            this->m_localScale = scale / this->getParent()->getWorldScale();
-            this->markDirty();
-        }
+            this->setLocalScale(scale / this->getParent()->getWorldScale());
         else
             this->setLocalScale(scale);
     }

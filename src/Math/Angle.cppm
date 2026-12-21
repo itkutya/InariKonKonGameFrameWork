@@ -15,7 +15,7 @@ export namespace ikk
     {
         using Type = T;
 
-        [[nodiscard]] inline constexpr operator T() const noexcept
+        [[nodiscard]] explicit inline constexpr operator T() const noexcept
         {
             return this->value;
         }
@@ -36,7 +36,10 @@ export namespace ikk
     {
         using Type = T;
 
-        [[nodiscard]] explicit inline constexpr operator T() const noexcept { return this->value; }
+        [[nodiscard]] explicit inline constexpr operator T() const noexcept
+        {
+            return this->value;
+        }
 
         [[nodiscard]] inline constexpr Degree<T> toDegree() const noexcept
         {

@@ -33,7 +33,7 @@ export namespace ikk
         };
 
         template<RendererType T>
-        Window(const Settings& settings, [[maybe_unused]] TypeIdentity<T>) noexcept;
+        Window(const Settings& settings, [[maybe_unused]] TypeIdentity<T> _) noexcept;
 
         Window(const Window& other) noexcept;
         Window(Window&& other) noexcept;
@@ -88,7 +88,7 @@ export namespace ikk
 namespace ikk
 {
     template<RendererType T>
-    Window::Window(const Settings& settings, TypeIdentity<T>) noexcept
+    Window::Window(const Settings& settings, [[maybe_unused]] TypeIdentity<T> _) noexcept
         : m_rendererFactory([] noexcept { return std::make_shared<T>(); }),
           m_clearColor(settings.clearColor)
     {

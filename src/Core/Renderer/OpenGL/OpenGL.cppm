@@ -11,7 +11,6 @@ import std;
 
 import Color;
 import DebugUtils;
-
 import Log;
 import Material;
 import Mesh;
@@ -80,9 +79,9 @@ namespace ikk
         glfwGetFramebufferSize(this->m_window, &width, &height);
         this->resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
 
-        // glEnable(GL_CULL_FACE);
-        // glCullFace(GL_BACK);
-        // glFrontFace(GL_CCW);
+        //glEnable(GL_CULL_FACE);
+        //glCullFace(GL_BACK);
+        //glFrontFace(GL_CW);
         glDisable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);

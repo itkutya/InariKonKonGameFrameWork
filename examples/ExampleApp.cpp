@@ -1,40 +1,55 @@
 import InariKonKon;
 
 constexpr std::string_view vertexSource = R"(
-            #version 460 core
+    #version 460 core
 
-            layout(location = 0) in vec3 position;
-            layout(location = 1) in vec3 normal;
-            layout(location = 2) in vec2 uv;
+    layout(location = 0) in vec3 position;
+    layout(location = 1) in vec3 normal;
+    layout(location = 2) in vec4 color;
+    layout(location = 3) in vec2 texCoord;
 
-            layout(location = 0) out vec3 fragmentNormal;
+    layout(location = 0) out vec3 fragmentNormal;
+    layout(location = 1) out vec4 fragmentColor;
 
-            layout (std140) uniform Matrices
-            {
-                mat4 projection;
-                mat4 view;
-            };
-            uniform mat4 model;
+    layout(std140) uniform Matrices
+    {
+        mat4 projection;
+        mat4 view;
+    };
 
-            void main()
-            {
-                gl_Position = projection * view * model * vec4(position, 1.0);
-                fragmentNormal = mat3(transpose(inverse(model))) * normal;
-            })";
+    uniform mat4 model;
+
+    void main()
+    {
+        mat3 normalMatrix = mat3(transpose(inverse(model)));
+
+        gl_Position = projection * view * model * vec4(position, 1.0);
+
+        fragmentNormal = normalize(normalMatrix * normal);
+        fragmentColor = color;
+    })";
 
 constexpr std::string_view fragmentSource = R"(
-            #version 460 core
+    #version 460 core
 
-            layout(location = 0) in vec3 fragmentNormal;
-            layout(location = 0) out vec4 outColor;
+    layout(location = 0) in vec3 fragmentNormal;
+    layout(location = 1) in vec4 fragmentColor;
 
-            void main()
-            {
-                vec3 lightDirection = normalize(vec3(-0.4, 0.7, 1.0));
-                float diffuse = max(dot(normalize(fragmentNormal), lightDirection), 0.0);
-                float lighting = 0.30 + 0.70 * diffuse;
-                outColor = vec4(vec3(lighting), 1.0);
-            })";
+    layout(location = 0) out vec4 outColor;
+
+    void main()
+    {
+        vec3 normal = normalize(fragmentNormal);
+
+        vec3 lightDirection = normalize(vec3(-1.4, -1.7, 1.0));
+
+        float diffuse = max(dot(normal, lightDirection), 0.0);
+
+        float ambient = 0.30;
+        float lighting = ambient + (1.0 - ambient) * diffuse;
+
+        outColor = vec4(fragmentColor.rgb * lighting, fragmentColor.a);
+    })";
 
 struct TestScene : public ikk::IScene
 {
@@ -44,6 +59,7 @@ struct TestScene : public ikk::IScene
 
     ikk::Entity entity{};
     ikk::Model model{};
+    ikk::Material material{};
 
     ikk::Camera camera{};
 
@@ -59,40 +75,25 @@ struct TestScene : public ikk::IScene
     {
         ikk::Log::Info("Scene created!");
 
-        try
+        if (std::expected<ikk::Model, ikk::Error> value =
+            ikk::Model::create(this->entityManager.getEntityCreationKey(), "assets/blue_archivekasumizawa_miyu/scene.gltf");
+            value.has_value() == true)
         {
-            model = ikk::Model{ "assets/blue_archivekasumizawa_miyu/scene.gltf" };
-        }
-        catch (const std::exception& error)
-        {
-            ikk::Log::Error("Failed to load Miyu model: {}", error.what());
-            return;
+            this->model = std::move(value.value());
         }
 
-        // material.vertexShader = &vertexShader;
-        // material.fragmentShader = &fragmentShader;
-        //
-        // entity = this->entityManager.createEntity();
-        // entity.addComponent<ikk::MeshRenderer>(mesh, material);
-        // entity.addComponent<ikk::Transform3D>(ikk::Vec3f{ 0.f, -1.f, 5.f }, ikk::EulerAnglesDegf{.yaw = ikk::Degree{180.f}}, ikk::Vec3f{1.f});
+        material.vertexShader = &vertexShader;
+        material.fragmentShader = &fragmentShader;
 
-        struct Matrices
-        {
-            ikk::Mat4x4f projection{};
-            ikk::Mat4x4f view{};
-        };
+        entity = this->entityManager.createEntity();
+
+        entity.addComponent<ikk::MeshRenderer>(&model.getMeshes(), material);
+
+        ikk::Transform3D transform{ikk::Vec3f{ 0.f, -1.f, 5.f }, ikk::EulerAngles{.yaw = ikk::Degree{180.f}}};
+        transform.addChild(model.getTransform());
+        entity.addComponent<ikk::Transform3D>(transform);
+
         this->camera = ikk::Camera{this->entityManager.getEntityCreationKey()};
-
-        const auto proj = this->camera.getProjectionMatrix(app->getWindow().getAspectRatio());
-        const auto view = this->camera.getViewMatrix();
-        vertexShader.setUniformBufferObject("Matrices", Matrices
-            {
-                .projection = proj,
-                .view = view
-            });
-
-        const ikk::Mat4x4f model = this->entity.getComponent<ikk::Transform3D>()->getWorldMatrix();
-        vertexShader.setUniform("model", model);
     }
 
     void onDestroy() noexcept override
@@ -114,12 +115,32 @@ struct TestScene : public ikk::IScene
     {
     }
 
-    void onUpdate(const ikk::Time&) noexcept override
+    void onUpdate(const ikk::Time& dt) noexcept override
     {
+        const float deltaSeconds = dt.toDuration<std::chrono::duration<float>>().count();
+        this->entity.getComponent<ikk::Transform3D>()->rotateGlobal(ikk::Vec3f::Y(), ikk::Degree{deltaSeconds * 10.f});
     }
 
     void onRender(const std::shared_ptr<ikk::IRenderer>& renderer) noexcept override
     {
+        //TODO: Add this to the camera class (?)
+        struct Matrices
+        {
+            ikk::Mat4x4f projection{};
+            ikk::Mat4x4f view{};
+        };
+
+        const auto proj = this->camera.getProjectionMatrix(app->getWindow().getAspectRatio());
+        const auto view = this->camera.getViewMatrix();
+        vertexShader.setUniformBufferObject("Matrices", Matrices
+            {
+                .projection = proj,
+                .view = view
+            });
+
+        const ikk::Mat4x4f model = this->entity.getComponent<ikk::Transform3D>()->getWorldMatrix();
+        vertexShader.setUniform("model", model);
+
         this->entityManager.update(ikk::RenderSystem{ .renderer = renderer });
     }
 };

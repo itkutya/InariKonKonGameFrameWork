@@ -97,6 +97,8 @@ namespace ikk
     Input::Action PhysicalJoystick::getJoystickButtonState(Joystick::Button button) const noexcept
     {
         const std::int32_t index = toGLFWJoystickButton(button);
+        if (index < 0)
+            return Input::Action::None;
 
         if (this->m_isGamepadInputAvailable && this->m_gamepadStateValid)
             return fromGLFWAction(this->m_gamepadState.buttons[index]);
@@ -117,6 +119,8 @@ namespace ikk
     float PhysicalJoystick::getJoystickAxisValue(Joystick::Axis axis) const noexcept
     {
         const std::int32_t index = toGLFWAxis(axis);
+        if (index < 0)
+            return 0.f;
 
         if (this->m_isGamepadInputAvailable && this->m_gamepadStateValid)
             return this->m_gamepadState.axes[index];

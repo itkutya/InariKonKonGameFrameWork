@@ -1,9 +1,9 @@
 export module Core;
 
 export import Application;
-export import Window;
-export import Scene;
 export import Event;
-export import Renderer;
-export import Vulkan;
 export import OpenGL;
+export import Renderer;
+export import Scene;
+export import Vulkan;
+export import Window;
