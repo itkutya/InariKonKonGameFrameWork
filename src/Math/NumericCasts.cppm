@@ -15,6 +15,7 @@ export namespace ikk
     DEFINE_CAST_FUNC(U32, std::uint32_t)
     DEFINE_CAST_FUNC(U16, std::uint16_t)
     DEFINE_CAST_FUNC(U8,  std::uint8_t)
+    DEFINE_CAST_FUNC(SIZE, std::size_t)
 
     DEFINE_CAST_FUNC(I64, std::int64_t)
     DEFINE_CAST_FUNC(I32, std::int32_t)

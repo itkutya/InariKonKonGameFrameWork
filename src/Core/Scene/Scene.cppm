@@ -51,7 +51,7 @@ export namespace ikk
         {
         }
 
-        inline virtual void onRender([[maybe_unused]] const std::shared_ptr<IRenderer>& renderer) noexcept
+        inline virtual void onRender([[maybe_unused]] RendererVariant& renderer) noexcept
         {
         }
 

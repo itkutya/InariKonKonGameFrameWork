@@ -12,9 +12,11 @@ import EventCallbackFuncs;
 import EventManager;
 import Log;
 import NumericCasts;
-import Renderer;
 import TypeUtils;
 import Vector;
+
+import Renderer;
+import OpenGL;
 
 export namespace ikk
 {
@@ -25,7 +27,7 @@ export namespace ikk
         {
             Color clearColor = Color::Miku();
             std::u8string_view title = u8"Unknown";
-            Vec2u size = { 1280u, 720u };
+            Vec2u size = Vec2u{ 1280u, 720u };
             bool vSync = true;
             bool resizeable = true;
             bool decorated = true;
@@ -55,8 +57,8 @@ export namespace ikk
         [[nodiscard]] const EventManager& getEventManager() const noexcept;
         [[nodiscard]] EventManager& getEventManager() noexcept;
 
-        [[nodiscard]] std::weak_ptr<const IRenderer> getRenderer() const noexcept;
-        [[nodiscard]] std::weak_ptr<IRenderer> getRenderer() noexcept;
+        [[nodiscard]] const RendererVariant& getRenderer() const noexcept;
+        [[nodiscard]] RendererVariant& getRenderer() noexcept;
 
         [[nodiscard]] float getAspectRatio() const noexcept;
 
@@ -77,9 +79,7 @@ export namespace ikk
     private:
         GLFWwindow* m_handle = nullptr;
         EventManager m_eventManager{};
-
-        std::function<std::shared_ptr<IRenderer>()> m_rendererFactory{};
-        std::shared_ptr<IRenderer> m_renderer{};
+        RendererVariant m_renderer{};
 
         Color m_clearColor{};
     };
@@ -89,26 +89,22 @@ namespace ikk
 {
     template<RendererType T>
     Window::Window(const Settings& settings, [[maybe_unused]] TypeIdentity<T> _) noexcept
-        : m_rendererFactory([] noexcept { return std::make_shared<T>(); }),
-          m_clearColor(settings.clearColor)
+        : m_renderer(T{}), m_clearColor(settings.clearColor)
     {
-        this->m_renderer = this->m_rendererFactory();
         this->create(settings);
     }
 
     Window::Window(const Window& other) noexcept
         :   m_eventManager(other.m_eventManager),
-            m_rendererFactory(other.m_rendererFactory),
+            m_renderer(other.m_renderer),
             m_clearColor(other.m_clearColor)
     {
-        this->m_renderer = this->m_rendererFactory();
         this->create(other.getSettings());
     }
 
     Window::Window(Window&& other) noexcept
         :   m_handle(std::exchange(other.m_handle, nullptr)),
             m_eventManager(std::move(other.m_eventManager)),
-            m_rendererFactory(std::move(other.m_rendererFactory)),
             m_renderer(std::move(other.m_renderer)),
             m_clearColor(std::exchange(other.m_clearColor, {}))
     {
@@ -123,8 +119,7 @@ namespace ikk
             this->destroy();
 
             this->m_eventManager = other.m_eventManager;
-            this->m_rendererFactory = other.m_rendererFactory;
-            this->m_renderer = this->m_rendererFactory();
+            this->m_renderer = other.m_renderer;
             this->m_clearColor = other.m_clearColor;
 
             this->create(other.getSettings());
@@ -140,7 +135,6 @@ namespace ikk
 
             this->m_handle = std::exchange(other.m_handle, nullptr);
             this->m_eventManager = std::move(other.m_eventManager);
-            this->m_rendererFactory = std::move(other.m_rendererFactory);
             this->m_renderer = std::move(other.m_renderer);
             this->m_clearColor = std::exchange(other.m_clearColor, {});
 
@@ -171,8 +165,12 @@ namespace ikk
         if (this->m_handle == nullptr)
             return;
 
-        if (this->m_renderer != nullptr)
-            this->m_renderer->create(this->m_handle);
+        this->getRenderer().visit(
+            [this](auto& renderer) noexcept
+            {
+                renderer.create(this->m_handle);
+            });
+        //TODO: Check if renderer is valid.
 
         if (glfwRawMouseMotionSupported() == GLFW_TRUE)
             glfwSetInputMode(this->m_handle, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
@@ -186,11 +184,11 @@ namespace ikk
 
     void Window::close() noexcept
     {
-        if (this->m_renderer != nullptr)
-        {
-            this->m_renderer->destroy();
-            this->m_renderer = nullptr;
-        }
+        this->getRenderer().visit(
+            [](auto& renderer) noexcept
+            {
+                renderer.destroy();
+            });
 
         if (this->m_handle != nullptr)
             glfwSetWindowShouldClose(this->m_handle, GLFW_TRUE);
@@ -229,12 +227,12 @@ namespace ikk
         return this->m_eventManager;
     }
 
-    std::weak_ptr<const IRenderer> Window::getRenderer() const noexcept
+    const std::variant<OpenGL>& Window::getRenderer() const noexcept
     {
         return this->m_renderer;
     }
 
-    std::weak_ptr<IRenderer> Window::getRenderer() noexcept
+    std::variant<OpenGL>& Window::getRenderer() noexcept
     {
         return this->m_renderer;
     }
@@ -248,14 +246,14 @@ namespace ikk
     Window::Settings Window::getSettings() const noexcept
     {
         return Window::Settings
-                {
-                    .clearColor = this->getClearColor(),
-                    .title      = this->getTitle(),
-                    .size       = this->getSize(),
-                    .vSync      = this->isVsyncEnabled(),
-                    .resizeable = this->isResizeable(),
-                    .decorated  = this->isDecorated()
-                };
+            {
+                .clearColor = this->getClearColor(),
+                .title      = this->getTitle(),
+                .size       = this->getSize(),
+                .vSync      = this->isVsyncEnabled(),
+                .resizeable = this->isResizeable(),
+                .decorated  = this->isDecorated()
+            };
     }
 
     const Color& Window::getClearColor() const noexcept

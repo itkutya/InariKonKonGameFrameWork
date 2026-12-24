@@ -7,20 +7,22 @@ export module ObjectBuffers;
 import std;
 
 import Color;
+import CommonVertexAttributes;
 import Matrix;
-import Mesh;
-import TypeUtils;
 import Vector;
 import Vertex;
 import VertexBuffer;
+import Mesh;
+import TypeUtils;
+
+import Assert;
 
 export namespace ikk
 {
     class ObjectBuffers
     {
     public:
-        ObjectBuffers() noexcept = default;
-        explicit ObjectBuffers(const Mesh& mesh) noexcept;
+        ObjectBuffers(const VertexBuffer& vertices, const IndexBuffer& indices) noexcept;
 
         ObjectBuffers(const ObjectBuffers&) noexcept = delete;
         ObjectBuffers(ObjectBuffers&& other) noexcept;
@@ -31,8 +33,6 @@ export namespace ikk
         ~ObjectBuffers() noexcept;
 
         void bind() noexcept;
-
-        [[nodiscard]] bool hasIndexBuffer() const noexcept;
     private:
         GLuint m_vertexArray = 0;
         GLuint m_vertexBuffer = 0;
@@ -44,6 +44,7 @@ namespace ikk
 {
     enum struct AttributeType : GLenum
     {
+        Unknown         = 0,
         Bool            = GL_BOOL,
         Byte            = GL_BYTE,
         UnsignedByte    = GL_UNSIGNED_BYTE,
@@ -57,12 +58,13 @@ namespace ikk
 
     struct AttributeFormat final
     {
-        AttributeType attributeType{};
+        AttributeType attributeType = AttributeType::Unknown;
         GLint componentCount{};
     };
 
     std::optional<AttributeFormat> resolveTypeHash(std::size_t hash) noexcept
     {
+        //TODO:
         constexpr AttributeFormat float1{ .attributeType = AttributeType::Float, .componentCount = 1 };
         constexpr AttributeFormat int1{ .attributeType = AttributeType::Int, .componentCount = 1 };
         constexpr AttributeFormat uint1{ .attributeType = AttributeType::UnsignedInt, .componentCount = 1 };
@@ -73,7 +75,7 @@ namespace ikk
         constexpr AttributeFormat float16{ .attributeType = AttributeType::Float, .componentCount = 16 };
         constexpr AttributeFormat color4{ .attributeType = AttributeType::UnsignedByte, .componentCount = 4 };
 
-        static const std::array<std::pair<std::size_t, AttributeFormat>, 10> mappings =
+        static const std::array typeToAttributeMap =
             {
                 std::pair{getTypeHashOf<float>(), float1},
                 std::pair{getTypeHashOf<std::int32_t>(), int1},
@@ -87,38 +89,33 @@ namespace ikk
                 std::pair{getTypeHashOf<Colorf>(), float4},
             };
 
-        for (const auto& [typeHash, format] : mappings)
+        for (const auto& [typeHash, format] : typeToAttributeMap)
             if (hash == typeHash)
                 return format;
         return std::nullopt;
     }
 
-    //TODO:
-    ObjectBuffers::ObjectBuffers(const Mesh& mesh) noexcept
+    ObjectBuffers::ObjectBuffers(const VertexBuffer& vertices, const IndexBuffer& indices) noexcept
     {
+        if (vertices.size() == 0)
+            return;
+
         glGenVertexArrays(1, &this->m_vertexArray);
         glGenBuffers(1, &this->m_vertexBuffer);
 
         glBindVertexArray(this->m_vertexArray);
-
-        const std::span<const Vertex> vertices = mesh.vertices();
-        const std::size_t stride = vertices.empty() ? 0 : vertices.front().size();
+        glBindBuffer(GL_ARRAY_BUFFER, this->m_vertexBuffer);
 
         std::vector<std::byte> vertexData{};
-        vertexData.reserve(vertices.size() * stride);
-
+        vertexData.reserve(vertices.size());
         for (const Vertex& vertex : vertices)
-        {
-            const std::span<const std::byte> bytes = vertex.data();
-            std::ranges::copy(bytes, std::back_inserter(vertexData));
-        }
+            vertexData.append_range(vertex.data());
 
-        glBindBuffer(GL_ARRAY_BUFFER, this->m_vertexBuffer);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertexData.size()), vertexData.data(), GL_STATIC_DRAW);
 
-        const VertexBuffer::Layout& attributes = mesh.getAttributes();
-        GLuint index{};
+        const VertexBuffer::Layout& attributes = vertices.getAttributes();
 
+        GLuint index{};
         for (const Vertex::Descriptor& attribute : attributes)
         {
             const std::optional<AttributeFormat> format = resolveTypeHash(attribute.hash);
@@ -126,19 +123,21 @@ namespace ikk
             if (format.has_value() == false)
                 continue;
 
+            const std::size_t stride = vertices.stride();
             const void* offset = reinterpret_cast<const void*>(attribute.offset);
 
+            //TODO:
             if (const bool isInteger = format->attributeType == AttributeType::Int || format->attributeType == AttributeType::UnsignedInt;
                 isInteger == true)
             {
                 glVertexAttribIPointer(index, format->componentCount, std::to_underlying(format->attributeType),
-                    static_cast<GLsizei>(stride), offset);
+                                       static_cast<GLsizei>(stride), offset);
             }
             else
             {
                 glVertexAttribPointer(index, format->componentCount, std::to_underlying(format->attributeType),
-                    format->attributeType == AttributeType::UnsignedByte ? GL_TRUE : GL_FALSE,
-                    static_cast<GLsizei>(stride), offset);
+                                      format->attributeType == AttributeType::UnsignedByte ? GL_TRUE : GL_FALSE,
+                                      static_cast<GLsizei>(stride), offset);
             }
 
 
@@ -146,13 +145,13 @@ namespace ikk
             ++index;
         }
 
-        if (mesh.indices().empty() == false)
+        if (indices.empty() == false)
         {
             glGenBuffers(1, &this->m_indexBuffer);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, this->m_indexBuffer);
             glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                static_cast<GLsizeiptr>(mesh.indices().size() * sizeof(std::uint32_t)),
-                mesh.indices().data(), GL_STATIC_DRAW);
+                         static_cast<GLsizeiptr>(indices.size() * sizeof(std::uint32_t)),
+                         indices.data(), GL_STATIC_DRAW);
         }
     }
 
@@ -188,10 +187,5 @@ namespace ikk
     void ObjectBuffers::bind() noexcept
     {
         glBindVertexArray(this->m_vertexArray);
-    }
-
-    bool ObjectBuffers::hasIndexBuffer() const noexcept
-    {
-        return this->m_indexBuffer != 0;
     }
 }

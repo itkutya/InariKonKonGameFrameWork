@@ -9,7 +9,7 @@ export namespace ikk
 {
     struct MeshRenderer
     {
-        const std::vector<Mesh>* meshes = nullptr;
+        Mesh mesh{};
         Material material{};
     };
 }

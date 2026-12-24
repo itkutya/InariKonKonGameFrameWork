@@ -8,8 +8,10 @@ set(INARIKONKON_CORE_MODULES
     ${CMAKE_CURRENT_LIST_DIR}/Event/EventCallbackFuncs.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Event/EventManager.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Renderer/Renderer.cppm
+    ${CMAKE_CURRENT_LIST_DIR}/Renderer/RenderQueue.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Renderer/Vulkan/Vulkan.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Renderer/OpenGL/OpenGL.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Renderer/OpenGL/Objects/ObjectBuffers.cppm
     ${CMAKE_CURRENT_LIST_DIR}/Renderer/OpenGL/Objects/ShaderProgram.cppm
+    ${CMAKE_CURRENT_LIST_DIR}/Renderer/OpenGL/Objects/TextureHandle.cppm
     PARENT_SCOPE)

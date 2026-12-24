@@ -17,6 +17,7 @@ import SceneManager;
 import Stopwatch;
 import Time;
 import TypeUtils;
+import Vector;
 import Version;
 import Window;
 
@@ -217,7 +218,10 @@ namespace ikk
 
             event.visit([this](const WindowEvent::FramebufferResized& e) noexcept
                 {
-                    this->m_window.getRenderer().lock()->resize(e.width, e.height);
+                    this->m_window.getRenderer().visit([&e](auto& renderer) noexcept
+                        {
+                            renderer.resize(Vec2u{e.width, e.height});
+                        });
                 });
 
             scene.onEvent(event);
@@ -234,11 +238,14 @@ namespace ikk
 
     void Application::render(IScene& scene) noexcept
     {
-        if (const std::shared_ptr<IRenderer>& renderer = this->m_window.getRenderer().lock(); renderer != nullptr &&
-            renderer->beginFrame(this->m_window.getClearColor()) == true)
-        {
-            scene.onRender(renderer);
-            renderer->endFrame();
-        }
+        this->m_window.getRenderer().visit([this, &scene](auto& renderer) noexcept
+            {
+                if (renderer.beginFrame(this->m_window.getClearColor()) == true)
+                {
+                    scene.onRender(this->m_window.getRenderer());
+                    renderer.endFrame();
+                    renderer.presentFrame();
+                }
+            });
     }
 }

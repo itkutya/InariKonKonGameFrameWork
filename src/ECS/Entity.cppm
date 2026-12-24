@@ -32,6 +32,7 @@ export namespace ikk
         [[nodiscard]] bool operator!=(const Entity& other) const noexcept;
 
         [[nodiscard]] bool isValid() const noexcept;
+        [[nodiscard]] EntityStorage::ID getID() const noexcept;
 
         void create() noexcept;
         void destroy() noexcept;
@@ -140,6 +141,13 @@ namespace ikk
     bool Entity::isValid() const noexcept
     {
         return this->m_storage.registry != nullptr && this->m_storage.registry->valid(this->m_storage.id) == true;
+    }
+
+    EntityStorage::ID Entity::getID() const noexcept
+    {
+        if (this->isValid() == false)
+            return entt::null;
+        return entt::to_integral(this->m_storage.id);
     }
 
     void Entity::create() noexcept

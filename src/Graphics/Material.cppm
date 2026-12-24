@@ -1,12 +1,18 @@
 export module Material;
 
+import std;
+
 import Shader;
+import Texture;
 
 export namespace ikk
 {
     struct Material
     {
-        Shader<ShaderType::Vertex>* vertexShader = nullptr;
-        Shader<ShaderType::Fragment>* fragmentShader = nullptr;
+        VertexShader vertexShader{};
+        FragmentShader fragmentShader{};
+
+        //TODO: Multiple textures
+        std::optional<Texture> texture{};
     };
 }

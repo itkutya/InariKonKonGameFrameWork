@@ -44,6 +44,7 @@ set(ASSIMP_INSTALL
 set(ASSIMP_WARNINGS_AS_ERRORS
     OFF
     CACHE BOOL "" FORCE)
+
 FetchContent_Declare(
   assimp
   GIT_REPOSITORY https://github.com/assimp/assimp.git
@@ -70,6 +71,14 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(glad)
 
 glad_add_library(glad_gl_core_46 STATIC REPRODUCIBLE LOADER API gl:core=4.6)
+
+FetchContent_Declare(
+  stb
+  GIT_REPOSITORY https://github.com/nothings/stb.git
+  GIT_TAG master
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(stb)
+target_include_directories(Dependencies SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 set(EXTERNAL_LIBRARIES
     fmt::fmt

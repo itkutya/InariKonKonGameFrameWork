@@ -8,35 +8,35 @@ export module Renderer;
 import std;
 
 import Color;
-import Material;
-import Mesh;
+import RenderQueue;
+import Vector;
+
+import OpenGL;
+//TODO: Vulkan
 
 export namespace ikk
 {
-    class IRenderer
-    {
-    public:
-        IRenderer() noexcept = default;
-
-        IRenderer(const IRenderer&) noexcept = default;
-        IRenderer(IRenderer&&) noexcept = default;
-
-        IRenderer& operator=(const IRenderer&) noexcept = default;
-        IRenderer& operator=(IRenderer&&) noexcept = default;
-
-        virtual ~IRenderer() noexcept = default;
-
-        virtual void create(GLFWwindow* window) noexcept = 0;
-        virtual void destroy() noexcept = 0;
-
-        virtual void resize(std::uint32_t width, std::uint32_t height) noexcept = 0;
-
-        [[nodiscard]] virtual bool beginFrame(const Color& clearColor) noexcept = 0;
-        virtual void endFrame() noexcept = 0;
-
-        virtual void draw(const Mesh& mesh, const Material& material) noexcept = 0;
-    };
-
     template<class T>
-    concept RendererType = std::is_base_of_v<IRenderer, T>;
+    concept RendererType = std::is_nothrow_default_constructible_v<T>
+        && std::is_nothrow_copy_constructible_v<T>
+        && std::is_nothrow_copy_assignable_v<T>
+        && std::is_nothrow_move_constructible_v<T>
+        && std::is_nothrow_move_assignable_v<T>
+        && requires (T& renderer, Vec2u size, GLFWwindow* window, const Color& color)
+        {
+            { renderer.getRenderQueue() } noexcept -> std::same_as<RenderQueue&>;
+
+            { const_cast<const T&>(renderer).getRenderQueue() } noexcept -> std::same_as<const RenderQueue&>;
+
+            { renderer.resize(size) } noexcept -> std::same_as<void>;
+
+            { renderer.create(window) } noexcept -> std::same_as<void>;
+            { renderer.destroy() } noexcept -> std::same_as<void>;
+
+            { renderer.beginFrame(color) } noexcept -> std::same_as<bool>;
+            { renderer.endFrame() } noexcept -> std::same_as<void>;
+            { renderer.presentFrame() } noexcept -> std::same_as<void>;
+        };
+
+    using RendererVariant = std::variant<OpenGL>;
 }

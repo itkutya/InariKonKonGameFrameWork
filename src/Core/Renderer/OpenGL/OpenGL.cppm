@@ -9,46 +9,52 @@ export module OpenGL;
 
 import std;
 
+import ObjectBuffers;
+import ShaderProgram;
+import TextureHandle;
+
 import Color;
 import DebugUtils;
-import Log;
-import Material;
-import Mesh;
+import RenderQueue;
 import NumericCasts;
-import ObjectBuffers;
-import Renderer;
-import ShaderProgram;
-import Vertex;
+import Log;
+import Vector;
 
 export namespace ikk
 {
-    class OpenGL final : public IRenderer
+    //TODO: Multithread it later...
+    class OpenGL final
     {
     public:
         OpenGL() noexcept;
 
-        OpenGL(const OpenGL&) noexcept = default;
+        OpenGL(const OpenGL& other) noexcept;
         OpenGL(OpenGL&&) noexcept = default;
 
-        OpenGL& operator=(const OpenGL&) noexcept = default;
+        OpenGL& operator=(const OpenGL& other) noexcept;
         OpenGL& operator=(OpenGL&&) noexcept = default;
 
-        ~OpenGL() noexcept override = default;
+        ~OpenGL() noexcept;
 
-        void create(GLFWwindow* window) noexcept override;
-        void destroy() noexcept override;
+        [[nodiscard]] const RenderQueue& getRenderQueue() const noexcept;
+        [[nodiscard]] RenderQueue& getRenderQueue() noexcept;
 
-        void resize(std::uint32_t width, std::uint32_t height) noexcept override;
+        //TODO: Add error handleing
+        void create(GLFWwindow* window) noexcept;
+        void destroy() noexcept;
 
-        [[nodiscard]] bool beginFrame(const Color& clearColor) noexcept override;
-        void endFrame() noexcept override;
+        void resize(Vec2u size) noexcept;
 
-        void draw(const Mesh& mesh, const Material& material) noexcept override;
+        [[nodiscard]] bool beginFrame(const Color& clearColor) noexcept;
+        void endFrame() noexcept;
+        void presentFrame() noexcept;
     private:
         GLFWwindow* m_window{nullptr};
+        RenderQueue m_renderQueue{};
 
-        std::unordered_map<const Material*, ShaderProgram> m_shaderPrograms{};
-        std::unordered_map<const Mesh*, ObjectBuffers> m_objectBuffers{};
+        std::unordered_map<RenderQueue::Command::ID, ObjectBuffers> m_objectBuffers{};
+        std::unordered_map<RenderQueue::Command::ID, ShaderProgram> m_shaderPrograms{};
+        std::unordered_map<RenderQueue::Command::ID, TextureHandle> m_textures{};
     };
 }
 
@@ -61,6 +67,39 @@ namespace ikk
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_DEPTH_BITS, 24);
+
+        if (isDebugBuild() == true)
+            glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_TRUE);
+    }
+
+    OpenGL::OpenGL(const OpenGL& other) noexcept
+        : m_window(other.m_window), m_renderQueue(other.m_renderQueue)
+    {
+    }
+
+    OpenGL& OpenGL::operator=(const OpenGL& other) noexcept
+    {
+        if (this != &other)
+        {
+            this->m_window = other.m_window;
+            this->m_renderQueue = other.m_renderQueue;
+        }
+        return *this;
+    }
+
+    OpenGL::~OpenGL() noexcept
+    {
+        this->destroy();
+    }
+
+    const RenderQueue& OpenGL::getRenderQueue() const noexcept
+    {
+        return this->m_renderQueue;
+    }
+
+    RenderQueue& OpenGL::getRenderQueue() noexcept
+    {
+        return this->m_renderQueue;
     }
 
     void OpenGL::create(GLFWwindow* window) noexcept
@@ -75,16 +114,9 @@ namespace ikk
             return;
         }
 
-        int width = 0, height = 0;
+        std::int32_t width = 0, height = 0;
         glfwGetFramebufferSize(this->m_window, &width, &height);
-        this->resize(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
-
-        //glEnable(GL_CULL_FACE);
-        //glCullFace(GL_BACK);
-        //glFrontFace(GL_CW);
-        glDisable(GL_CULL_FACE);
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_LESS);
+        this->resize({ U32(width), U32(height) });
 
         if constexpr (isDebugBuild() == true)
         {
@@ -116,26 +148,22 @@ namespace ikk
 
     void OpenGL::destroy() noexcept
     {
-        if (m_window != nullptr)
-        {
-            glfwMakeContextCurrent(m_window);
-            m_objectBuffers.clear();
-            m_shaderPrograms.clear();
-            m_window = nullptr;
-        }
+        this->m_window = nullptr;
     }
 
-    void OpenGL::resize(std::uint32_t width, std::uint32_t height) noexcept
+    void OpenGL::resize(Vec2u size) noexcept
     {
-        if (m_window == nullptr)
+        if (this->m_window == nullptr)
             return;
-        glViewport(0, 0, static_cast<std::int32_t>(width), static_cast<std::int32_t>(height));
+
+        glViewport(0, 0, I32(size.x()), I32(size.y()));
     }
 
     bool OpenGL::beginFrame(const Color& clearColor) noexcept
     {
-        if (m_window == nullptr || glfwGetCurrentContext() != m_window)
+        if (this->m_window == nullptr || glfwGetCurrentContext() != this->m_window)
             return false;
+
         glClearColor(
             F32(clearColor.r) / F32(std::numeric_limits<std::uint8_t>::max()),
             F32(clearColor.g) / F32(std::numeric_limits<std::uint8_t>::max()),
@@ -147,44 +175,59 @@ namespace ikk
 
     void OpenGL::endFrame() noexcept
     {
-        if (m_window != nullptr)
-            glfwSwapBuffers(this->m_window);
+        //TODO: Here you can sort them based on transparentness, and other stuff
+        for (const RenderQueue::Command& command : this->m_renderQueue)
+        {
+            //TODO: IndexBuffer is optional
+            if (command.id == RenderQueue::Command::InvalidID                       ||
+                command.vertexBuffer == nullptr || command.indexBuffer == nullptr   ||
+                command.vertexShader == nullptr || command.fragmentShader == nullptr)
+                continue;
+
+            {
+                const auto [it, _] =
+                    this->m_objectBuffers.try_emplace(command.id, *command.vertexBuffer, *command.indexBuffer);
+                auto& [_, objectBuffer] = *it;
+                objectBuffer.bind();
+            }
+
+            {
+                const auto [it, _] =
+                    this->m_shaderPrograms.try_emplace(command.id, *command.vertexShader, *command.fragmentShader);
+                auto& [_, shaderProgram] = *it;
+                shaderProgram.bind();
+
+                for (const auto& [name, obj] : command.vertexShader->getUniformBuffers())
+                    shaderProgram.setUniform(name, obj);
+                for (const auto& [name, data] : command.vertexShader->getUniformBufferObjects())
+                    shaderProgram.setUniformBufferObject(name, data);
+
+                for (const auto& [name, obj] : command.fragmentShader->getUniformBuffers())
+                    shaderProgram.setUniform(name, obj);
+                for (const auto& [name, data] : command.fragmentShader->getUniformBufferObjects())
+                    shaderProgram.setUniformBufferObject(name, data);
+            }
+
+            if (command.texture != nullptr)
+            {
+                const auto [it, _] =
+                    this->m_textures.try_emplace(command.id, *command.texture);
+                auto& [_, textureHandle] = *it;
+                textureHandle.bind();
+            }
+
+            if (command.indexBuffer->empty() == false)
+                glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(command.indexBuffer->size()), GL_UNSIGNED_INT, nullptr);
+            else
+                glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(command.vertexBuffer->vertexCount()));
+        }
+
+        this->m_renderQueue.clear();
     }
 
-    void OpenGL::draw(const Mesh& mesh, const Material& material) noexcept
+    void OpenGL::presentFrame() noexcept
     {
-        if (m_window == nullptr || glfwGetCurrentContext() != m_window || mesh.vertices().empty() ||
-            material.vertexShader == nullptr || material.fragmentShader == nullptr)
-            return;
-
-        auto shaderIt = this->m_shaderPrograms.find(&material);
-        if (shaderIt == this->m_shaderPrograms.end())
-            shaderIt = this->m_shaderPrograms.try_emplace(&material, *material.vertexShader, *material.fragmentShader).first;
-        ShaderProgram& shaderProgram = shaderIt->second;
-        if (shaderProgram.isValid() == false)
-            return;
-
-        auto buffersIt = this->m_objectBuffers.find(&mesh);
-        if (buffersIt == this->m_objectBuffers.end())
-            buffersIt = this->m_objectBuffers.try_emplace(&mesh, mesh).first;
-        ObjectBuffers& objectBuffers = buffersIt->second;
-
-        shaderProgram.bind();
-        objectBuffers.bind();
-
-        for (const auto& [name, obj] : material.vertexShader->getUniformBuffers())
-            shaderProgram.setUniform(name, obj);
-        for (const auto& [name, data] : material.vertexShader->getUniformBufferObjects())
-            shaderProgram.setUniformBufferObject(name, data);
-
-        for (const auto& [name, obj] : material.fragmentShader->getUniformBuffers())
-            shaderProgram.setUniform(name, obj);
-        for (const auto& [name, data] : material.fragmentShader->getUniformBufferObjects())
-            shaderProgram.setUniformBufferObject(name, data);
-
-        if (objectBuffers.hasIndexBuffer())
-            glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices().size()), GL_UNSIGNED_INT, nullptr);
-        else
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.vertices().size()));
+        if (this->m_window != nullptr)
+            glfwSwapBuffers(this->m_window);
     }
 }

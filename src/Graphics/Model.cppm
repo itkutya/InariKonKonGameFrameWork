@@ -18,14 +18,17 @@ import Material;
 import Mesh;
 import ResourceTraits;
 import Transform;
+import Texture;
 import Vertex;
 import VertexBuffer;
 
 export namespace ikk
 {
+    //TODO: FIX
     class [[nodiscard]] Model final
     {
     public:
+        //TODO: Somehow add a function to choose what vertex attributes do you want to include
         [[nodiscard]] static std::expected<Model, Error> create(const EntityCreationKey& key, const std::filesystem::path& path) noexcept;
 
         [[nodiscard]] Model() noexcept = default;
@@ -39,11 +42,12 @@ export namespace ikk
         ~Model() noexcept = default;
 
         [[nodiscard]] const std::vector<Mesh>& getMeshes() const noexcept;
+        [[nodiscard]] const std::vector<Material>& getMaterials() const noexcept;
 
         [[nodiscard]] const Transform3D& getTransform() const noexcept;
         [[nodiscard]] Transform3D& getTransform() noexcept;
 
-        //TODO: a combine meshes function for static meshes.
+        //TODO: a combine meshes function for static meshes. + merge vertex attributes if they are missing
     private:
         std::vector<Mesh> m_meshes{};
         std::vector<Material> m_materials{};
@@ -56,7 +60,7 @@ export namespace ikk
 
         [[nodiscard]] static std::optional<VertexBuffer> processVertices(const aiMesh& mesh) noexcept;
         [[nodiscard]] static std::optional<IndexBuffer> processIndices(const aiMesh& mesh) noexcept;
-        void processMaterial() noexcept;
+        [[nodiscard]] bool processMaterials(const aiScene& scene, const std::filesystem::path& modelDirectory) noexcept;
     };
 }
 
@@ -112,12 +116,20 @@ namespace ikk
         if (model.processNode(*scene, *scene->mRootNode, aiMatrix4x4{}) == false)
             return std::unexpected{Error{"Error while loading model."}};
 
+        if (model.processMaterials(*scene, path.parent_path()) == false)
+            return std::unexpected{Error{"Error while loading model materials."}};
+
         return std::expected<Model, Error>{std::move(model)};
     }
 
     const std::vector<Mesh>& Model::getMeshes() const noexcept
     {
         return this->m_meshes;
+    }
+
+    const std::vector<Material>& Model::getMaterials() const noexcept
+    {
+        return this->m_materials;
     }
 
     const Transform3D& Model::getTransform() const noexcept
@@ -187,7 +199,7 @@ namespace ikk
 
             meshTransform.setParent(this->getTransform());
 
-            return Mesh{ this->m_key, std::move(vertices.value()), std::move(indices.value()), std::move(meshTransform) };
+            return Mesh{ std::move(vertices.value()), std::move(indices.value()) };
         }
         catch (...)
         {
@@ -289,7 +301,6 @@ namespace ikk
             vertices.reserve(mesh.mNumVertices);
 
             VertexBuffer::Layout layout{};
-
             const std::size_t attributeCount =
                 static_cast<std::size_t>(mesh.HasPositions()) +
                 static_cast<std::size_t>(mesh.HasNormals()) +
@@ -414,8 +425,53 @@ namespace ikk
         }
     }
 
-    void Model::processMaterial() noexcept
+    bool Model::processMaterials(const aiScene& scene, const std::filesystem::path& modelDirectory) noexcept
     {
-        //TODO:
+        try
+        {
+            this->m_materials.clear();
+            this->m_materials.resize(scene.mNumMaterials);
+
+            constexpr std::array<aiTextureType, 2> textureTypes
+                {
+                    aiTextureType_BASE_COLOR,
+                    aiTextureType_DIFFUSE
+                };
+
+            for (const std::uint32_t materialIndex : std::views::iota(0u, scene.mNumMaterials))
+            {
+                const aiMaterial* assimpMaterial = scene.mMaterials[materialIndex];
+                if (assimpMaterial == nullptr)
+                    continue;
+
+                aiString texturePath{};
+                const auto textureType = std::ranges::find_if(textureTypes,
+                    [assimpMaterial, &texturePath](const aiTextureType type) noexcept
+                    {
+                        return assimpMaterial->GetTexture(type, 0, &texturePath) == AI_SUCCESS;
+                    });
+                if (textureType == textureTypes.end())
+                    continue;
+
+                const std::filesystem::path sourcePath{texturePath.C_Str()};
+                // Assimp names embedded textures with a * prefix; Texture::create handles disk paths only.
+                if (sourcePath.empty() || texturePath.C_Str()[0] == '*')
+                {
+                    Log::Warning("Skipping embedded texture in model material {}.", materialIndex);
+                    continue;
+                }
+
+                // const std::filesystem::path resolvedPath = sourcePath.is_absolute() ? sourcePath : modelDirectory / sourcePath;
+                // if (std::expected<Texture, Error> texture = Texture::createFromFile(resolvedPath); texture.has_value() == true)
+                //     this->m_materials[materialIndex].baseColorTexture = std::move(*texture);
+                // else
+                //     Log::Warning("Could not load model texture '{}'.", resolvedPath.string());
+            }
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
     }
 }

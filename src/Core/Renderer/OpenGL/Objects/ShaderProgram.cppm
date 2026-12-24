@@ -10,6 +10,8 @@ import Buffer;
 import Log;
 import Matrix;
 import Shader;
+import TypeUtils;
+import Vector;
 
 export namespace ikk
 {
@@ -36,8 +38,7 @@ export namespace ikk
     class ShaderProgram
     {
     public:
-        ShaderProgram() noexcept = default;
-        ShaderProgram(const Shader<ShaderType::Vertex>& vertexShader, const Shader<ShaderType::Fragment>& fragmentShader) noexcept;
+        ShaderProgram(const VertexShader& vertexShader, const FragmentShader& fragmentShader) noexcept;
 
         ShaderProgram(const ShaderProgram&) noexcept = delete;
         ShaderProgram(ShaderProgram&& other) noexcept;
@@ -64,8 +65,7 @@ export namespace ikk
 namespace ikk
 {
     UniformBufferObject::UniformBufferObject(UniformBufferObject&& other) noexcept
-        : m_buffer(std::exchange(other.m_buffer, 0)),
-          m_size(std::exchange(other.m_size, 0))
+        : m_buffer(std::exchange(other.m_buffer, 0)), m_size(std::exchange(other.m_size, 0))
     {
     }
 
@@ -73,18 +73,16 @@ namespace ikk
     {
         if (this != &other)
         {
-            if (m_buffer != 0)
-                glDeleteBuffers(1, &m_buffer);
-            m_buffer = std::exchange(other.m_buffer, 0);
-            m_size = std::exchange(other.m_size, 0);
+            if (this->m_buffer != 0) glDeleteBuffers(1, &this->m_buffer);
+            this->m_buffer = std::exchange(other.m_buffer, 0);
+            this->m_size = std::exchange(other.m_size, 0);
         }
         return *this;
     }
 
     UniformBufferObject::~UniformBufferObject() noexcept
     {
-        if (m_buffer != 0)
-            glDeleteBuffers(1, &m_buffer);
+        if (this->m_buffer != 0) glDeleteBuffers(1, &this->m_buffer);
     }
 
     bool UniformBufferObject::upload(std::span<const std::byte> data) noexcept
@@ -92,30 +90,30 @@ namespace ikk
         if (data.empty() || data.size() > static_cast<std::size_t>(std::numeric_limits<GLsizeiptr>::max()))
             return false;
 
-        if (m_buffer == 0)
-            glGenBuffers(1, &m_buffer);
+        if (this->m_buffer == 0)
+            glGenBuffers(1, &this->m_buffer);
 
-        if (m_buffer == 0)
+        if (this->m_buffer == 0)
             return false;
 
-        glBindBuffer(GL_UNIFORM_BUFFER, m_buffer);
-        if (m_size == data.size())
+        glBindBuffer(GL_UNIFORM_BUFFER, this->m_buffer);
+        if (this->m_size == data.size())
             glBufferSubData(GL_UNIFORM_BUFFER, 0, static_cast<GLsizeiptr>(data.size()), data.data());
         else
         {
             glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(data.size()), data.data(), GL_DYNAMIC_DRAW);
-            m_size = data.size();
+            this->m_size = data.size();
         }
         return true;
     }
 
     void UniformBufferObject::bind(GLuint binding) const noexcept
     {
-        if (m_buffer != 0)
-            glBindBufferBase(GL_UNIFORM_BUFFER, binding, m_buffer);
+        if (this->m_buffer != 0)
+            glBindBufferBase(GL_UNIFORM_BUFFER, binding, this->m_buffer);
     }
 
-    ShaderProgram::ShaderProgram(const Shader<ShaderType::Vertex>& vertexShader, const Shader<ShaderType::Fragment>& fragmentShader) noexcept
+    ShaderProgram::ShaderProgram(const VertexShader& vertexShader, const FragmentShader& fragmentShader) noexcept
     {
         const auto compile = [](GLenum type, const char* source) noexcept
         {
@@ -125,6 +123,7 @@ namespace ikk
                 Log::Error("OpenGL failed to create shader.");
                 return GLuint{0};
             }
+
             glShaderSource(shader, 1, &source, nullptr);
             glCompileShader(shader);
 
@@ -184,8 +183,7 @@ namespace ikk
     {
         if (this != &other)
         {
-            if (m_shaderProgram != 0)
-                glDeleteProgram(m_shaderProgram);
+            if (this->m_shaderProgram != 0) glDeleteProgram(this->m_shaderProgram);
             this->m_shaderProgram = std::exchange(other.m_shaderProgram, 0);
         }
         return *this;
@@ -202,8 +200,7 @@ namespace ikk
 
     void ShaderProgram::bind() noexcept
     {
-        if (m_shaderProgram != 0)
-            glUseProgram(this->m_shaderProgram);
+        if (this->m_shaderProgram != 0) glUseProgram(this->m_shaderProgram);
     }
 
     bool ShaderProgram::isValid() const noexcept
@@ -213,35 +210,59 @@ namespace ikk
 
     void ShaderProgram::setUniform(const std::string& name, const std::pair<Buffer, Buffer::Descriptor>& data) noexcept
     {
-        if (m_shaderProgram == 0)
+        if (this->m_shaderProgram == 0)
             return;
 
-        const auto value = data.first.get<Mat4x4f>(data.second);
-        if (!value)
-            return;
+        glUseProgram(this->m_shaderProgram);
 
-        glUseProgram(m_shaderProgram);
-        auto locationIt = m_uniformLocations.find(name);
-        if (locationIt == m_uniformLocations.end())
-            locationIt = m_uniformLocations.emplace(name, glGetUniformLocation(m_shaderProgram, name.c_str())).first;
+        auto locationIt = this->m_uniformLocations.find(name);
+        if (locationIt == this->m_uniformLocations.end())
+            locationIt = this->m_uniformLocations.emplace(name, glGetUniformLocation(this->m_shaderProgram, name.c_str())).first;
+
         const GLint location = locationIt->second;
         if (location < 0)
             return;
 
-        glUniformMatrix4fv(location, 1, GL_FALSE, &(*value)[0, 0]);
+        const auto setUniform =
+            [&]<class T>(auto&& upload) noexcept
+            {
+                if (data.second.hash != getTypeHashOf<T>())
+                    return false;
+
+                const auto value = data.first.get<T>(data.second);
+                if (value.has_value() == false)
+                    return false;
+
+                std::forward<decltype(upload)>(upload)(*value);
+                return true;
+            };
+
+        const bool handled =
+            setUniform.operator()<float>([location](const float value) noexcept { glUniform1f(location, value); }) ||
+            setUniform.operator()<double>([location](const double value) noexcept { glUniform1d(location, value); }) ||
+            setUniform.operator()<std::int32_t>([location](const std::int32_t value) noexcept { glUniform1i(location, value); }) ||
+            setUniform.operator()<std::uint32_t>([location](const std::uint32_t value) noexcept { glUniform1ui(location, value); }) ||
+            setUniform.operator()<Vec2f>([location](const Vec2f& value) noexcept { glUniform2fv(location, 1, value.data().data()); }) ||
+            setUniform.operator()<Vec3f>([location](const Vec3f& value) noexcept { glUniform3fv(location, 1, value.data().data()); }) ||
+            setUniform.operator()<Vec4f>([location](const Vec4f& value) noexcept { glUniform4fv(location, 1, value.data().data()); }) ||
+            setUniform.operator()<Mat3x3f>([location](const Mat3x3f& value) noexcept { glUniformMatrix3fv(location, 1, GL_FALSE, value.data().data()); }) ||
+            setUniform.operator()<Mat4x4f>([location](const Mat4x4f& value) noexcept { glUniformMatrix4fv(location, 1, GL_FALSE, value.data().data()); });
+
+        if (handled == false)
+            Log::Warning("Uniform '{}' has an unsupported data type.", name);
     }
 
     void ShaderProgram::setUniformBufferObject(const std::string& name, std::span<const std::byte> data) noexcept
     {
-        if (m_shaderProgram == 0 || data.empty())
+        if (this->m_shaderProgram == 0 || data.empty())
             return;
 
-        auto blockIt = m_uniformBlockIndices.find(name);
-        if (blockIt == m_uniformBlockIndices.end())
+        auto blockIt = this->m_uniformBlockIndices.find(name);
+        if (blockIt == this->m_uniformBlockIndices.end())
         {
-            blockIt = m_uniformBlockIndices.emplace(name, glGetUniformBlockIndex(m_shaderProgram, name.c_str())).first;
+            blockIt = this->m_uniformBlockIndices.emplace(name, glGetUniformBlockIndex(this->m_shaderProgram, name.c_str())).first;
             if (blockIt->second != GL_INVALID_INDEX)
-                glUniformBlockBinding(m_shaderProgram, blockIt->second, blockIt->second);
+                glUniformBlockBinding(this->m_shaderProgram, blockIt->second, blockIt->second);
         }
         const GLuint blockIndex = blockIt->second;
         if (blockIndex == GL_INVALID_INDEX)
@@ -249,7 +270,7 @@ namespace ikk
 
         try
         {
-            UniformBufferObject& buffer = m_uniformBufferObjects[name];
+            UniformBufferObject& buffer = this->m_uniformBufferObjects[name];
             if (buffer.upload(data))
             {
                 buffer.bind(blockIndex);

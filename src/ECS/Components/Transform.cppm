@@ -368,7 +368,7 @@ namespace ikk
     template<Dimension D>
     constexpr void Transform<D>::rotateLocal(Radian<float> radian) noexcept requires(D == Dimension::_2D)
     {
-        this->m_localRotation *= Quaternionf{radian, World<D>::getForward()};
+        this->m_localRotation *= Quaternionf{radian, World3D::getForward()};
         this->m_localRotation.normalize();
         this->markDirty();
     }
@@ -382,7 +382,7 @@ namespace ikk
     template<Dimension D>
     constexpr void Transform<D>::rotateGlobal(Radian<float> radian) noexcept requires(D == Dimension::_2D)
     {
-        this->m_localRotation = Quaternionf{radian, World<D>::getForward()} * this->m_localRotation;
+        this->m_localRotation = Quaternionf{radian, World3D::getForward()} * this->m_localRotation;
         this->m_localRotation.normalize();
         this->markDirty();
     }

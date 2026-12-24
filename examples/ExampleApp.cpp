@@ -1,172 +1,173 @@
 import InariKonKon;
 
-constexpr std::string_view vertexSource = R"(
-    #version 460 core
+//TODO: After rendering is done DO THE SERIALIZATION!!!
+// - App settings, like version and other stuff
+// - Window settings, like size, mode, etc...
+// - Other user defined settings
 
-    layout(location = 0) in vec3 position;
-    layout(location = 1) in vec3 normal;
-    layout(location = 2) in vec4 color;
-    layout(location = 3) in vec2 texCoord;
-
-    layout(location = 0) out vec3 fragmentNormal;
-    layout(location = 1) out vec4 fragmentColor;
-
-    layout(std140) uniform Matrices
-    {
-        mat4 projection;
-        mat4 view;
-    };
-
-    uniform mat4 model;
-
-    void main()
-    {
-        mat3 normalMatrix = mat3(transpose(inverse(model)));
-
-        gl_Position = projection * view * model * vec4(position, 1.0);
-
-        fragmentNormal = normalize(normalMatrix * normal);
-        fragmentColor = color;
-    })";
-
-constexpr std::string_view fragmentSource = R"(
-    #version 460 core
-
-    layout(location = 0) in vec3 fragmentNormal;
-    layout(location = 1) in vec4 fragmentColor;
-
-    layout(location = 0) out vec4 outColor;
-
-    void main()
-    {
-        vec3 normal = normalize(fragmentNormal);
-
-        vec3 lightDirection = normalize(vec3(-1.4, -1.7, 1.0));
-
-        float diffuse = max(dot(normal, lightDirection), 0.0);
-
-        float ambient = 0.30;
-        float lighting = ambient + (1.0 - ambient) * diffuse;
-
-        outColor = vec4(fragmentColor.rgb * lighting, fragmentColor.a);
-    })";
-
-struct TestScene : public ikk::IScene
+namespace
 {
-    ikk::Application* app = nullptr;
-
-    ikk::EntityManager entityManager{};
-
-    ikk::Entity entity{};
-    ikk::Model model{};
-    ikk::Material material{};
-
-    ikk::Camera camera{};
-
-    ikk::VertexShader vertexShader{vertexSource};
-    ikk::FragmentShader fragmentShader{fragmentSource};
-
-    explicit TestScene(ikk::Application* app) noexcept
-        : app{app}
+    struct TestScene : ikk::IScene
     {
-    }
+        ikk::Application* app = nullptr;
 
-    void onCreate() noexcept override
-    {
-        ikk::Log::Info("Scene created!");
+        ikk::EntityManager entityManager{};
 
-        if (std::expected<ikk::Model, ikk::Error> value =
-            ikk::Model::create(this->entityManager.getEntityCreationKey(), "assets/blue_archivekasumizawa_miyu/scene.gltf");
-            value.has_value() == true)
+        ikk::Entity simpleQuad{};
+        ikk::Camera camera{};
+
+        explicit TestScene(ikk::Application* app) noexcept
+            : app{app}
         {
-            this->model = std::move(value.value());
+            this->simpleQuad = this->entityManager.createEntity();
+            this->camera = ikk::Camera{this->entityManager.getEntityCreationKey(), ikk::Vec3f{0.f, 0.f, -15.f}};
+
+            std::expected<ikk::Texture, ikk::Error> texture = ikk::Texture::createFromFile("assets/textures/hatsune-miku-colourful-stage.jpg");
+            if (texture.has_value() == false)
+                return;
+
+            ikk::Mesh mesh
+                {
+                    ikk::VertexBuffer
+                        {
+                            ikk::vertex(ikk::Position2D{ -1.f, -1.f }, ikk::UV{0.f, 0.f}),
+                            ikk::vertex(ikk::Position2D{  1.f, -1.f }, ikk::UV{1.f, 0.f}),
+                            ikk::vertex(ikk::Position2D{  1.f,  1.f }, ikk::UV{1.f, 1.f}),
+                            ikk::vertex(ikk::Position2D{ -1.f,  1.f }, ikk::UV{0.f, 1.f})
+                        },
+                    ikk::IndexBuffer
+                        {
+                            0, 1, 2,
+                            2, 3, 0
+                        },
+                };
+            ikk::Material material
+                {
+                    .vertexShader = ikk::VertexShader{std::string_view(R"(
+                        #version 460 core
+
+                        layout (location = 0) in vec2 inPosition;
+                        layout (location = 1) in vec2 inTextureCoord;
+
+                        out vec2 outTextureCoord;
+
+                        layout (std140) uniform Matrices
+                        {
+                            mat4 projection;
+                            mat4 view;
+                        };
+
+                        uniform mat3 model;
+
+                        void main()
+                        {
+                            vec3 position = model * vec3(inPosition, 1.0);
+                            gl_Position = projection * view * vec4(position.xy, 0.0, 1.0);
+                            outTextureCoord = inTextureCoord;
+                        })")},
+                    .fragmentShader = ikk::FragmentShader{std::string_view(R"(
+                        #version 460 core
+
+                        layout (location = 0) out vec4 FragColor;
+
+                        in vec2 outTextureCoord;
+
+                        uniform sampler2D utexture;
+
+                        void main()
+                        {
+                            FragColor = texture(utexture, outTextureCoord);
+                        })")},
+                    .texture = std::move(texture.value())
+                };
+            this->simpleQuad.addComponent<ikk::MeshRenderer>(std::move(mesh), std::move(material));
+            this->simpleQuad.addComponent<ikk::Transform2D>(ikk::Vec2f{0.f, -1.f});
         }
 
-        material.vertexShader = &vertexShader;
-        material.fragmentShader = &fragmentShader;
-
-        entity = this->entityManager.createEntity();
-
-        entity.addComponent<ikk::MeshRenderer>(&model.getMeshes(), material);
-
-        ikk::Transform3D transform{ikk::Vec3f{ 0.f, -1.f, 5.f }, ikk::EulerAngles{.yaw = ikk::Degree{180.f}}};
-        transform.addChild(model.getTransform());
-        entity.addComponent<ikk::Transform3D>(transform);
-
-        this->camera = ikk::Camera{this->entityManager.getEntityCreationKey()};
-    }
-
-    void onDestroy() noexcept override
-    {
-        ikk::Log::Info("Scene destroyed!");
-    }
-
-    void onEnter() noexcept override
-    {
-        ikk::Log::Info("Scene entered!");
-    }
-
-    void onExit() noexcept override
-    {
-        ikk::Log::Info("Scene exited!");
-    }
-
-    void onEvent(const ikk::Event&) noexcept override
-    {
-    }
-
-    void onUpdate(const ikk::Time& dt) noexcept override
-    {
-        const float deltaSeconds = dt.toDuration<std::chrono::duration<float>>().count();
-        this->entity.getComponent<ikk::Transform3D>()->rotateGlobal(ikk::Vec3f::Y(), ikk::Degree{deltaSeconds * 10.f});
-    }
-
-    void onRender(const std::shared_ptr<ikk::IRenderer>& renderer) noexcept override
-    {
-        //TODO: Add this to the camera class (?)
-        struct Matrices
+        void onCreate() noexcept override
         {
-            ikk::Mat4x4f projection{};
-            ikk::Mat4x4f view{};
-        };
+            ikk::Log::Info("Scene created!");
+        }
 
-        const auto proj = this->camera.getProjectionMatrix(app->getWindow().getAspectRatio());
-        const auto view = this->camera.getViewMatrix();
-        vertexShader.setUniformBufferObject("Matrices", Matrices
+        void onDestroy() noexcept override
+        {
+            ikk::Log::Info("Scene destroyed!");
+        }
+
+        void onEnter() noexcept override
+        {
+            ikk::Log::Info("Scene entered!");
+        }
+
+        void onExit() noexcept override
+        {
+            ikk::Log::Info("Scene exited!");
+        }
+
+        void onEvent([[maybe_unused]] const ikk::Event& event) noexcept override
+        {
+        }
+
+        void onUpdate(const ikk::Time& dt) noexcept override
+        {
+            const float deltaTimeAsSeconds = dt.toDuration<std::chrono::duration<float>>().count();
+            constexpr float speed = 100.f;
+            this->simpleQuad.getComponent<ikk::Transform2D>()->rotateGlobal(ikk::Degree{ .value = deltaTimeAsSeconds * speed });
+            this->simpleQuad.getComponent<ikk::Transform2D>()->translateLocal(ikk::Vec2f{ deltaTimeAsSeconds * 5.f, 0.f });
+        }
+
+        void onRender(ikk::RendererVariant& renderer) noexcept override
+        {
+            struct Matrices
             {
-                .projection = proj,
-                .view = view
-            });
+                ikk::Mat4x4f projection{};
+                ikk::Mat4x4f view{};
+            };
 
-        const ikk::Mat4x4f model = this->entity.getComponent<ikk::Transform3D>()->getWorldMatrix();
-        vertexShader.setUniform("model", model);
+            const Matrices matrices
+                {
+                    .projection = this->camera.getProjectionMatrix(this->app->getWindow().getAspectRatio()),
+                    .view = this->camera.getViewMatrix()
+                };
+            this->simpleQuad.getComponent<ikk::MeshRenderer>()->material.vertexShader.setUniformBufferObject("Matrices", matrices);
 
-        this->entityManager.update(ikk::RenderSystem{ .renderer = renderer });
-    }
-};
+            this->simpleQuad.getComponent<ikk::MeshRenderer>()->material.vertexShader.setUniform("model",
+                this->simpleQuad.getComponent<ikk::Transform2D>()->getWorldMatrix());
+
+            this->entityManager.update(ikk::RenderSystem{ .renderer = &renderer });
+        }
+    };
+}
 
 int main()
 {
-    auto [major, minor, patch] = ikk::getProjectVersion();
-    ikk::Log::Info("InariKonKon v{}.{}.{}", major, minor, patch);
-
-    constexpr ikk::Application::CreateSettings appSettings
-        {
-            .windowSettings = { .clearColor = ikk::Color{ 0x18, 0x18, 0x1B }, .title = u8"日本", .size = ikk::Vec2u{ 500u, 500u } },
-            .version = { .major = 0, .minor = 0, .patch = 1 },
-            .renderer = ikk::TypeIdentity<ikk::OpenGL>{}
-        };
-
-    if (std::optional<ikk::Application> app = ikk::Application::create(appSettings);
-        app.has_value() == true)
+    try
     {
-        constexpr ikk::IScene::CreateOptions sceneOptions
+        auto [major, minor, patch] = ikk::getProjectVersion();
+        ikk::Log::Info("InariKonKon v{}.{}.{}", major, minor, patch);
+
+        constexpr ikk::Application::CreateSettings appSettings
             {
-                .name = "TestScene",
-                .replaceActiveScene = true
+                .windowSettings = { .clearColor = ikk::Color{ 0x05, 0x0A, 0x1F }, .title = u8"日本", .size = ikk::Vec2u{ 1280u, 720u } },
+                .version = { .major = 0, .minor = 0, .patch = 2 },
+                .renderer = ikk::TypeIdentity<ikk::OpenGL>{}
             };
 
-        app->getSceneManager().createScene<TestScene>(sceneOptions, &app.value());
-        app->run();
+        if (std::optional<ikk::Application> app = ikk::Application::create(appSettings);
+            app.has_value() == true)
+        {
+            constexpr ikk::IScene::CreateOptions sceneOptions
+                {
+                    .name = "TestScene",
+                    .replaceActiveScene = true
+                };
+
+            app->getSceneManager().createScene<TestScene>(sceneOptions, &app.value());
+            app->run();
+        }
+    }
+    catch (...)
+    {
+        ikk::Log::Critical("Unrecoverable error had occurred.");
     }
 }

@@ -10,12 +10,15 @@ export namespace ikk
 {
     struct EntityStorage
     {
-        entt::entity id{entt::null};
-        std::shared_ptr<entt::registry> registry{nullptr};
+        using ID = std::uint64_t;
+        using Registry = entt::basic_registry<ID>;
+
+        ID id{entt::null};
+        std::shared_ptr<Registry> registry{nullptr};
     };
 
     struct EntityCreationKey
     {
-        std::shared_ptr<entt::registry> registry{nullptr};
+        std::shared_ptr<EntityStorage::Registry> registry{nullptr};
     };
 }

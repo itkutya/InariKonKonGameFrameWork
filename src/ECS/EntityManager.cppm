@@ -1,7 +1,3 @@
-module;
-
-#include "entt/entity/registry.hpp"
-
 export module EntityManager;
 
 import std;
@@ -31,13 +27,13 @@ export namespace ikk
         template<Callable Func>
         void update(Func&& func) noexcept;
     private:
-        std::shared_ptr<entt::registry> m_registry = std::make_shared<entt::registry>();
+        std::shared_ptr<EntityStorage::Registry> m_registry = std::make_shared<EntityStorage::Registry>();
 
         template<bool HasEntity, class... Components, Callable Func>
         void updateImpl(Func&& func) noexcept;
 
         template<class Component>
-        decltype(auto) getComponent(const auto& view, entt::entity entity) const noexcept;
+        decltype(auto) getComponent(const auto& view, EntityStorage::ID entity) const noexcept;
     };
 }
 
@@ -81,7 +77,7 @@ namespace ikk
     }
 
     template<class Component>
-    decltype(auto) EntityManager::getComponent(const auto& view, entt::entity entity) const noexcept
+    decltype(auto) EntityManager::getComponent(const auto& view, EntityStorage::ID entity) const noexcept
     {
         if constexpr (std::is_empty_v<Component> == true)
             return Component{};

@@ -43,10 +43,6 @@ namespace ikk
 
 export namespace ikk
 {
-    //TODO:
-    // - add a way to set uniform & other shader stuff
-    // - make it so shader constructed form path & source are different
-
     template<class T>
     concept UniformDataType = UniformTraits<std::remove_cvref_t<T>>::value;
 
@@ -178,7 +174,7 @@ namespace ikk
             }
 
             Buffer buffer{};
-            if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value())
+            if (std::expected<Buffer::Descriptor, Error> descriptor = buffer.append(data); descriptor.has_value() == true)
                 this->m_uniformBuffers.insert_or_assign(name, std::make_pair(buffer, descriptor.value()));
         }
         catch (...)

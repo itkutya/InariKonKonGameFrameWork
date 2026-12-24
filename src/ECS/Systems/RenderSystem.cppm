@@ -6,27 +6,35 @@ import Entity;
 import Mesh;
 import MeshRenderer;
 import Renderer;
+import RenderQueue;
 import Transform;
 
 export namespace ikk
 {
     struct RenderSystem
     {
-        std::shared_ptr<IRenderer> renderer{};
+        RendererVariant* renderer = nullptr;
+
+        //TODO:
+        // if a camera is set perform culling... or something...
 
         void operator()(const Entity& entity, const MeshRenderer& drawable) const noexcept
         {
-            if (this->renderer == nullptr)
-                return;
+            this->renderer->visit(
+                [&entity, &drawable](auto& renderer) noexcept
+                {
+                    renderer.getRenderQueue().submit(
+                        RenderQueue::Command
+                            {
+                                .id = entity.getID(),
+                                .vertexBuffer = &drawable.mesh.getVertexBuffer(),
+                                .indexBuffer = &drawable.mesh.getIndexBuffer(),
+                                .vertexShader = &drawable.material.vertexShader,
+                                .fragmentShader = &drawable.material.fragmentShader,
 
-            if (const Transform2D* transform2D = entity.getComponent<Transform2D>(); transform2D != nullptr)
-                drawable.material.vertexShader->setUniform("model", transform2D->getWorldMatrix());
-            else if (const Transform3D* transform3D = entity.getComponent<Transform3D>(); transform3D != nullptr)
-                drawable.material.vertexShader->setUniform("model", transform3D->getWorldMatrix());
-
-            if (drawable.meshes != nullptr)
-                for (const Mesh& mesh : *drawable.meshes)
-                    this->renderer->draw(mesh, drawable.material);
+                                .texture = drawable.material.texture.has_value() == true ? &drawable.material.texture.value() : nullptr,
+                            });
+                });
         }
     };
 }
