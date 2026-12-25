@@ -19,6 +19,7 @@ import RenderQueue;
 import NumericCasts;
 import Log;
 import Vector;
+import Texture;
 
 export namespace ikk
 {
@@ -67,6 +68,8 @@ namespace ikk
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_DEPTH_BITS, 24);
+
+        glfwWindowHint(GLFW_SAMPLES, 8);
 
         if (isDebugBuild() == true)
             glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GL_TRUE);
@@ -144,6 +147,12 @@ namespace ikk
         }
 
         glfwSwapInterval(1);
+
+        glEnable(GL_MULTISAMPLE);
+
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glClearDepth(1.0);
     }
 
     void OpenGL::destroy() noexcept
@@ -208,10 +217,10 @@ namespace ikk
                     shaderProgram.setUniformBufferObject(name, data);
             }
 
-            if (command.texture != nullptr)
+            for (const Texture* texture : command.textures)
             {
                 const auto [it, _] =
-                    this->m_textures.try_emplace(command.id, *command.texture);
+                    this->m_textures.try_emplace(command.id, *texture);
                 auto& [_, textureHandle] = *it;
                 textureHandle.bind();
             }

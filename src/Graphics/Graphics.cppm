@@ -10,3 +10,4 @@ export import Shader;
 export import Texture;
 export import Vertex;
 export import VertexBuffer;
+export import IndexBuffer;

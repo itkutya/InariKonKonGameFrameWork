@@ -4,12 +4,10 @@ import std;
 
 import Vertex;
 import VertexBuffer;
+import IndexBuffer;
 
 export namespace ikk
 {
-    //TODO: Put this into own class...
-    using IndexBuffer = std::vector<std::uint32_t>;
-
     class [[nodiscard]] Mesh final
     {
     public:

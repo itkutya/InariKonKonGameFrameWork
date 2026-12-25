@@ -4,6 +4,7 @@ import std;
 
 import Buffer;
 import Error;
+import TypeUtils;
 
 export namespace ikk
 {
@@ -121,18 +122,13 @@ namespace ikk
 
         const auto addAttribute = [&]<class T>(std::type_identity<T>)
         {
-            const auto alignUp = [](std::size_t value, std::size_t align) noexcept -> std::size_t
-                {
-                    return (value + align - 1) & ~(align - 1);
-                };
-
-            offset = alignUp(offset, alignof(T));
+            offset = Buffer::getAlignment(offset, alignof(T));
 
             result[index] = Vertex::Descriptor
                     {
                         .offset = offset,
                         .size = sizeof(T),
-                        .hash = typeid(T).hash_code()
+                        .hash = getTypeHashOf<T>()
                     };
 
             offset += sizeof(T);
@@ -152,21 +148,16 @@ namespace ikk
         std::size_t size = 0;
         std::size_t maxAlignment = 1;
 
-        const auto alignUp = [](std::size_t value, std::size_t alignment) noexcept
-            {
-                return (value + alignment - 1) & ~(alignment - 1);
-            };
-
-        ([&]<class T> ()
+        ([&]<class T>() noexcept
             {
                 using Type = std::remove_cvref_t<T>;
 
-                size = alignUp(size, alignof(Type));
+                size = Buffer::getAlignment(size, alignof(Type));
                 size += sizeof(Type);
 
                 maxAlignment = std::max(alignof(Type), maxAlignment);
             }.template operator()<Attributes>(), ...);
 
-        return alignUp(size, maxAlignment);
+        return Buffer::getAlignment(size, maxAlignment);
     }
 }

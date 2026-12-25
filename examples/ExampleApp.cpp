@@ -5,6 +5,10 @@ import InariKonKon;
 // - Window settings, like size, mode, etc...
 // - Other user defined settings
 
+// - Add framebuffers
+// - Add basic shaders and post processing effects
+// - etc...
+
 namespace
 {
     struct TestScene : ikk::IScene
@@ -13,75 +17,78 @@ namespace
 
         ikk::EntityManager entityManager{};
 
-        ikk::Entity simpleQuad{};
         ikk::Camera camera{};
+
+        std::vector<ikk::Entity> modelEntities{};
 
         explicit TestScene(ikk::Application* app) noexcept
             : app{app}
         {
-            this->simpleQuad = this->entityManager.createEntity();
-            this->camera = ikk::Camera{this->entityManager.getEntityCreationKey(), ikk::Vec3f{0.f, 0.f, -15.f}};
+            this->camera = ikk::Camera{this->entityManager.getEntityCreationKey(),
+                ikk::Vec3f{0.0f, 1.0f, 5.0f}, ikk::EulerAngles{ .yaw = ikk::Degree{ .value = 180.f } }};
 
-            std::expected<ikk::Texture, ikk::Error> texture = ikk::Texture::createFromFile("assets/textures/hatsune-miku-colourful-stage.jpg");
-            if (texture.has_value() == false)
+            const std::expected<ikk::Model, ikk::Error> model =
+                ikk::Model::createFromFile("assets/blue_archivekasumizawa_miyu/scene.gltf", "assets/blue_archivekasumizawa_miyu/textures/");
+            if (model.has_value() == false)
                 return;
 
-            ikk::Mesh mesh
-                {
-                    ikk::VertexBuffer
-                        {
-                            ikk::vertex(ikk::Position2D{ -1.f, -1.f }, ikk::UV{0.f, 0.f}),
-                            ikk::vertex(ikk::Position2D{  1.f, -1.f }, ikk::UV{1.f, 0.f}),
-                            ikk::vertex(ikk::Position2D{  1.f,  1.f }, ikk::UV{1.f, 1.f}),
-                            ikk::vertex(ikk::Position2D{ -1.f,  1.f }, ikk::UV{0.f, 1.f})
-                        },
-                    ikk::IndexBuffer
-                        {
-                            0, 1, 2,
-                            2, 3, 0
-                        },
-                };
-            ikk::Material material
-                {
-                    .vertexShader = ikk::VertexShader{std::string_view(R"(
-                        #version 460 core
+            for (const ikk::Mesh& mesh : model->getMeshes())
+            {
+                ikk::VertexShader vertexShader = ikk::VertexShader{std::string_view{R"(
+                    #version 460 core
 
-                        layout (location = 0) in vec2 inPosition;
-                        layout (location = 1) in vec2 inTextureCoord;
+                    layout (location = 0) in vec3 aPosition;
+                    layout (location = 1) in vec3 aNormal;
+                    layout (location = 2) in vec4 aColor;
+                    layout (location = 3) in vec2 aTexCoords;
 
-                        out vec2 outTextureCoord;
+                    out vec2 TexCoords;
 
-                        layout (std140) uniform Matrices
-                        {
-                            mat4 projection;
-                            mat4 view;
-                        };
+                    layout (std140) uniform Matrices
+                    {
+                        mat4 projection;
+                        mat4 view;
+                    };
 
-                        uniform mat3 model;
+                    void main()
+                    {
+                        TexCoords = aTexCoords;
+                        gl_Position = projection * view * vec4(aPosition, 1.0);
+                    })"}};
 
-                        void main()
-                        {
-                            vec3 position = model * vec3(inPosition, 1.0);
-                            gl_Position = projection * view * vec4(position.xy, 0.0, 1.0);
-                            outTextureCoord = inTextureCoord;
-                        })")},
-                    .fragmentShader = ikk::FragmentShader{std::string_view(R"(
-                        #version 460 core
+                ikk::FragmentShader fragmentShader = ikk::FragmentShader{std::string_view{R"(
+                    #version 460 core
 
-                        layout (location = 0) out vec4 FragColor;
+                    out vec4 FragColor;
 
-                        in vec2 outTextureCoord;
+                    in vec2 TexCoords;
 
-                        uniform sampler2D utexture;
+                    uniform sampler2D uTexture;
 
-                        void main()
-                        {
-                            FragColor = texture(utexture, outTextureCoord);
-                        })")},
-                    .texture = std::move(texture.value())
-                };
-            this->simpleQuad.addComponent<ikk::MeshRenderer>(std::move(mesh), std::move(material));
-            this->simpleQuad.addComponent<ikk::Transform2D>(ikk::Vec2f{0.f, -1.f});
+                    void main()
+                    {
+                        FragColor = texture(uTexture, TexCoords);
+                    })"}};
+
+                fragmentShader.setUniform("uTexture", 0);
+
+                ikk::Material material
+                    {
+                        .vertexShader = vertexShader,
+                        .fragmentShader = fragmentShader
+                    };
+
+                material.textures.append_range(model->getTextures(mesh));
+
+                ikk::Entity entity = this->entityManager.createEntity();
+                entity.addComponent<ikk::MeshRenderer>(ikk::MeshRenderer
+                    {
+                        .mesh = mesh,
+                        .material = std::move(material)
+                    });
+
+                this->modelEntities.emplace_back(std::move(entity));
+            }
         }
 
         void onCreate() noexcept override
@@ -110,10 +117,6 @@ namespace
 
         void onUpdate(const ikk::Time& dt) noexcept override
         {
-            const float deltaTimeAsSeconds = dt.toDuration<std::chrono::duration<float>>().count();
-            constexpr float speed = 100.f;
-            this->simpleQuad.getComponent<ikk::Transform2D>()->rotateGlobal(ikk::Degree{ .value = deltaTimeAsSeconds * speed });
-            this->simpleQuad.getComponent<ikk::Transform2D>()->translateLocal(ikk::Vec2f{ deltaTimeAsSeconds * 5.f, 0.f });
         }
 
         void onRender(ikk::RendererVariant& renderer) noexcept override
@@ -123,16 +126,14 @@ namespace
                 ikk::Mat4x4f projection{};
                 ikk::Mat4x4f view{};
             };
-
             const Matrices matrices
                 {
                     .projection = this->camera.getProjectionMatrix(this->app->getWindow().getAspectRatio()),
                     .view = this->camera.getViewMatrix()
                 };
-            this->simpleQuad.getComponent<ikk::MeshRenderer>()->material.vertexShader.setUniformBufferObject("Matrices", matrices);
 
-            this->simpleQuad.getComponent<ikk::MeshRenderer>()->material.vertexShader.setUniform("model",
-                this->simpleQuad.getComponent<ikk::Transform2D>()->getWorldMatrix());
+            //TODO: something better then this...
+            this->modelEntities.front().getComponent<ikk::MeshRenderer>()->material.vertexShader.setUniformBufferObject("Matrices", matrices);
 
             this->entityManager.update(ikk::RenderSystem{ .renderer = &renderer });
         }

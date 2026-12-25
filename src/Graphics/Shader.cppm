@@ -63,6 +63,8 @@ export namespace ikk
     class [[nodiscard]] Shader final
     {
     public:
+        //TODO: static createFromFile() func...
+
         [[nodiscard]] Shader() noexcept = default;
         [[nodiscard]] explicit Shader(std::filesystem::path path) noexcept;
         [[nodiscard]] explicit Shader(std::string_view src) noexcept;

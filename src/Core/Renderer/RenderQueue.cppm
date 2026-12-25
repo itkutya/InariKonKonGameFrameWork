@@ -3,7 +3,7 @@ export module RenderQueue;
 import std;
 
 import VertexBuffer;
-import Mesh;
+import IndexBuffer;
 import Shader;
 import Texture;
 
@@ -29,7 +29,7 @@ export namespace ikk
             const VertexShader* vertexShader = nullptr;
             const FragmentShader* fragmentShader = nullptr;
 
-            const Texture* texture = nullptr;
+            std::vector<const Texture*> textures{};
             //TODO: Rest...
         };
 

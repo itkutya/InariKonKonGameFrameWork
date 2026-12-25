@@ -56,6 +56,8 @@ export namespace ikk
 
         template<BufferCompatible T>
         constexpr void set(const Buffer::Descriptor& descriptor, const T& value) noexcept;
+
+        static constexpr std::size_t getAlignment(std::size_t size, std::size_t alignment) noexcept;
     private:
         std::vector<std::byte> m_data{};
     };
@@ -103,6 +105,11 @@ namespace ikk
         return std::span<std::byte>{this->m_data};
     }
 
+    constexpr std::size_t Buffer::getAlignment(std::size_t size, std::size_t alignment) noexcept
+    {
+        return (size + alignment - 1) & ~(alignment - 1);
+    }
+
     template<BufferCompatible T>
     constexpr bool Buffer::contains(const Buffer::Descriptor& descriptor) const noexcept
     {
@@ -120,19 +127,14 @@ namespace ikk
             if (std::has_single_bit(alignment) == false)
                 return std::unexpected{Error{"Alignment not supported"}};
 
-            const auto alignUp = [](std::size_t value, std::size_t align) noexcept -> std::size_t
-                {
-                    return (value + align - 1) & ~(align - 1);
-                };
-
             alignment = std::max(alignment, alignof(T));
 
             const std::size_t max = this->m_data.max_size();
             if (alignment > max / 2)
                 return std::unexpected{Error{"Alignment too large"}};
 
-            const std::size_t offset = alignUp(this->m_data.size(), alignment);
-            const std::size_t size = alignUp(sizeof(T), alignment);
+            const std::size_t offset = getAlignment(this->m_data.size(), alignment);
+            const std::size_t size = getAlignment(sizeof(T), alignment);
 
             if (offset > max - size)
                 return std::unexpected{Error{"Buffer too large"}};

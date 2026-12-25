@@ -8,6 +8,7 @@ import MeshRenderer;
 import Renderer;
 import RenderQueue;
 import Transform;
+import Texture;
 
 export namespace ikk
 {
@@ -23,17 +24,19 @@ export namespace ikk
             this->renderer->visit(
                 [&entity, &drawable](auto& renderer) noexcept
                 {
-                    renderer.getRenderQueue().submit(
-                        RenderQueue::Command
+                    RenderQueue::Command command
                             {
                                 .id = entity.getID(),
                                 .vertexBuffer = &drawable.mesh.getVertexBuffer(),
                                 .indexBuffer = &drawable.mesh.getIndexBuffer(),
                                 .vertexShader = &drawable.material.vertexShader,
                                 .fragmentShader = &drawable.material.fragmentShader,
+                            };
 
-                                .texture = drawable.material.texture.has_value() == true ? &drawable.material.texture.value() : nullptr,
-                            });
+                    for (const Texture& texture : drawable.material.textures)
+                        command.textures.emplace_back(&texture);
+
+                    renderer.getRenderQueue().submit(std::move(command));
                 });
         }
     };

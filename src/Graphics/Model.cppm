@@ -1,6 +1,7 @@
 module;
 
 #include "assimp/Importer.hpp"
+#include "assimp/material.h"
 #include "assimp/postprocess.h"
 #include "assimp/scene.h"
 
@@ -8,28 +9,29 @@ export module Model;
 
 import std;
 
+import Buffer;
 import Color;
 import CommonVertexAttributes;
-import Entity;
-import EntityContext;
 import Error;
+import IndexBuffer;
 import Log;
-import Material;
 import Mesh;
-import ResourceTraits;
-import Transform;
 import Texture;
 import Vertex;
 import VertexBuffer;
 
 export namespace ikk
 {
-    //TODO: FIX
+    //TODO: And this is a BIG ONE
+    // - Add bone transformation & animation
     class [[nodiscard]] Model final
     {
     public:
         //TODO: Somehow add a function to choose what vertex attributes do you want to include
-        [[nodiscard]] static std::expected<Model, Error> create(const EntityCreationKey& key, const std::filesystem::path& path) noexcept;
+
+        [[nodiscard]] static std::expected<Model, Error> createFromFile(
+            const std::filesystem::path& pathToModel,
+            const std::filesystem::path& materialsFolder) noexcept;
 
         [[nodiscard]] Model() noexcept = default;
 
@@ -42,84 +44,73 @@ export namespace ikk
         ~Model() noexcept = default;
 
         [[nodiscard]] const std::vector<Mesh>& getMeshes() const noexcept;
-        [[nodiscard]] const std::vector<Material>& getMaterials() const noexcept;
-
-        [[nodiscard]] const Transform3D& getTransform() const noexcept;
-        [[nodiscard]] Transform3D& getTransform() noexcept;
+        [[nodiscard]] std::vector<std::reference_wrapper<const Texture>> getTextures(const Mesh& mesh) const noexcept;
 
         //TODO: a combine meshes function for static meshes. + merge vertex attributes if they are missing
     private:
         std::vector<Mesh> m_meshes{};
-        std::vector<Material> m_materials{};
+        std::vector<std::uint32_t> m_meshMaterialIndices{};
+        std::unordered_map<std::filesystem::path, Texture> m_textures{};
+        std::unordered_map<const Mesh*, std::vector<std::filesystem::path>> m_meshTexturePaths{};
 
-        EntityCreationKey m_key{};
-        Entity m_entity{};
+        [[nodiscard]] bool processNode(const aiScene& scene, const aiNode& node) noexcept;
+        [[nodiscard]] bool processMaterials(const aiScene& scene, const std::filesystem::path& textureFolder) noexcept;
 
-        [[nodiscard]] bool processNode(const aiScene& scene, const aiNode& node, const aiMatrix4x4& parentTransform) noexcept;
-        [[nodiscard]] std::optional<Mesh> processMesh(const aiMesh& mesh, const aiMatrix4x4& parentTransform) noexcept;
+        [[nodiscard]] static std::optional<std::filesystem::path> resolveMaterialTexturePath(
+            const std::filesystem::path& textureFolder, const std::filesystem::path& materialTexturePath) noexcept;
 
+        [[nodiscard]] static std::optional<Mesh> processMesh(const aiMesh& mesh) noexcept;
         [[nodiscard]] static std::optional<VertexBuffer> processVertices(const aiMesh& mesh) noexcept;
         [[nodiscard]] static std::optional<IndexBuffer> processIndices(const aiMesh& mesh) noexcept;
-        [[nodiscard]] bool processMaterials(const aiScene& scene, const std::filesystem::path& modelDirectory) noexcept;
     };
 }
 
 namespace ikk
 {
-    std::expected<Model, Error> Model::create(const EntityCreationKey& key, const std::filesystem::path& path) noexcept
+    std::expected<Model, Error> Model::createFromFile(
+        const std::filesystem::path& pathToModel, const std::filesystem::path& materialsFolder) noexcept
     {
-        Model model{};
-
-        model.m_key = key;
-        model.m_entity = Entity{key};
-
-        Assimp::Importer importer{};
-
-        constexpr std::uint32_t postProcessSteps =
-            aiProcess_ValidateDataStructure     |
-            aiProcess_JoinIdenticalVertices     |
-            aiProcess_Triangulate               |
-            aiProcess_SortByPType               |
-            aiProcess_FixInfacingNormals        |
-            aiProcess_ImproveCacheLocality      |
-            aiProcess_RemoveRedundantMaterials  |
-            aiProcess_GenSmoothNormals          |
-            aiProcess_LimitBoneWeights          |
-            aiProcess_OptimizeGraph             |
-            aiProcess_OptimizeMeshes;
-        const std::string pathString = path.string();
-
-        const aiScene* scene = importer.ReadFile(pathString, postProcessSteps);
-
-        if(scene == nullptr || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) != 0u || scene->mRootNode == nullptr)
+        try
         {
-            Log::Error("Could not load model: {}", pathString);
-            return std::unexpected{Error{"Could not load model."}};
-        }
+            const std::string modelPathString = pathToModel.string();
+            Assimp::Importer importer{};
 
+            constexpr std::uint32_t postProcessSteps =
+                aiProcess_ValidateDataStructure     |
+                aiProcess_JoinIdenticalVertices     |
+                aiProcess_Triangulate               |
+                aiProcess_SortByPType               |
+                aiProcess_FixInfacingNormals        |
+                aiProcess_ImproveCacheLocality      |
+                aiProcess_RemoveRedundantMaterials  |
+                aiProcess_GenSmoothNormals          |
+                aiProcess_LimitBoneWeights          |
+                aiProcess_OptimizeGraph             |
+                aiProcess_OptimizeMeshes;
+
+            const aiScene* scene = importer.ReadFile(modelPathString, postProcessSteps);
+            if (scene == nullptr || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) != 0u || scene->mRootNode == nullptr)
+            {
+                Log::Error("Could not load model: {}", modelPathString);
+                return std::unexpected{Error{"Could not load model."}};
+            }
+
+            Model model{};
+            model.m_meshes.reserve(scene->mNumMeshes);
+            model.m_meshMaterialIndices.reserve(scene->mNumMeshes);
+
+            if (model.processNode(*scene, *scene->mRootNode) == false)
+                return std::unexpected{Error{"Error while loading model."}};
+
+            if (model.processMaterials(*scene, materialsFolder) == false)
+                return std::unexpected{Error{"Error while loading model materials."}};
+
+            return std::expected<Model, Error>{std::move(model)};
+        }
+        catch (...)
         {
-            Transform3D modelTransform{};
-
-            aiVector3D position{};
-            aiQuaternion rotation{};
-            aiVector3D scale{};
-
-            scene->mRootNode->mTransformation.Decompose(scale, rotation, position);
-
-            modelTransform.setLocalPosition({position.x, position.y, position.z});
-            modelTransform.setLocalRotation({rotation.x, rotation.y, rotation.z, rotation.w});
-            modelTransform.setLocalScale({scale.x, scale.y, scale.z});
-
-            model.m_entity.addComponent<Transform3D>(std::move(modelTransform));
-        }
-
-        if (model.processNode(*scene, *scene->mRootNode, aiMatrix4x4{}) == false)
             return std::unexpected{Error{"Error while loading model."}};
-
-        if (model.processMaterials(*scene, path.parent_path()) == false)
-            return std::unexpected{Error{"Error while loading model materials."}};
-
-        return std::expected<Model, Error>{std::move(model)};
+        }
     }
 
     const std::vector<Mesh>& Model::getMeshes() const noexcept
@@ -127,46 +118,55 @@ namespace ikk
         return this->m_meshes;
     }
 
-    const std::vector<Material>& Model::getMaterials() const noexcept
-    {
-        return this->m_materials;
-    }
-
-    const Transform3D& Model::getTransform() const noexcept
-    {
-        return *this->m_entity.getComponent<Transform3D>();
-    }
-
-    Transform3D& Model::getTransform() noexcept
-    {
-        return *this->m_entity.getComponent<Transform3D>();
-    }
-
-    bool Model::processNode(const aiScene& scene, const aiNode& node, const aiMatrix4x4& parentTransform) noexcept
+    std::vector<std::reference_wrapper<const Texture>> Model::getTextures(const Mesh& mesh) const noexcept
     {
         try
         {
-            const aiMatrix4x4 transform = parentTransform * node.mTransformation;
+            std::vector<std::reference_wrapper<const Texture>> textures{};
+            const auto meshTexturePaths = this->m_meshTexturePaths.find(&mesh);
+            if (meshTexturePaths == this->m_meshTexturePaths.end())
+                return textures;
 
-            const auto meshes = std::span{scene.mMeshes, scene.mNumMeshes};
-            for(const std::uint32_t meshIndex : std::span{node.mMeshes, node.mNumMeshes})
+            textures.reserve(meshTexturePaths->second.size());
+            for (const std::filesystem::path& texturePath : meshTexturePaths->second)
             {
-                if (meshIndex < meshes.size())
-                {
-                    if (std::optional<Mesh> mesh = processMesh(*meshes[meshIndex], transform);
-                        mesh.has_value() == true)
-                    {
-                        this->m_meshes.emplace_back(std::move(mesh.value()));
-                    }
-                    else
-                        return false;
-                }
+                if (const auto texture = this->m_textures.find(texturePath); texture != this->m_textures.end())
+                    textures.emplace_back(std::cref(texture->second));
+            }
+            return textures;
+        }
+        catch (...)
+        {
+            return std::vector<std::reference_wrapper<const Texture>>{};
+        }
+    }
+
+    bool Model::processNode(const aiScene& scene, const aiNode& node) noexcept
+    {
+        try
+        {
+            const std::span sceneMeshes{scene.mMeshes, scene.mNumMeshes};
+            const std::span nodeMeshIndices{node.mMeshes, node.mNumMeshes};
+
+            for (const std::uint32_t meshIndex : nodeMeshIndices)
+            {
+                if (meshIndex >= sceneMeshes.size())
+                    continue;
+
+                const aiMesh& sourceMesh = *sceneMeshes[meshIndex];
+                std::optional<Mesh> mesh = processMesh(sourceMesh);
+                if (mesh.has_value() == false)
+                    return false;
+
+                this->m_meshes.emplace_back(std::move(*mesh));
+                this->m_meshMaterialIndices.emplace_back(sourceMesh.mMaterialIndex);
             }
 
-            return std::ranges::all_of(std::span{node.mChildren, node.mNumChildren},
-                [this, &scene, &transform](const aiNode* child) noexcept
+            const std::span children{node.mChildren, node.mNumChildren};
+            return std::ranges::all_of(children,
+                [this, &scene](const aiNode* child) noexcept
                 {
-                    return this->processNode(scene, *child, transform);
+                    return this->processNode(scene, *child);
                 });
         }
         catch (...)
@@ -175,31 +175,93 @@ namespace ikk
         }
     }
 
-    std::optional<Mesh> Model::processMesh(const aiMesh& mesh, const aiMatrix4x4& parentTransform) noexcept
+    bool Model::processMaterials(const aiScene& scene, const std::filesystem::path& textureFolder) noexcept
     {
         try
         {
-            std::optional<VertexBuffer> vertices = processVertices(mesh);
-            std::optional<IndexBuffer> indices = processIndices(mesh);
+            this->m_meshTexturePaths.reserve(this->m_meshes.size());
 
-            if (vertices.has_value() == false || indices.has_value() == false)
+            if (this->m_meshMaterialIndices.size() != this->m_meshes.size())
+                return false;
+
+            const std::span materials = std::span{scene.mMaterials, scene.mNumMaterials};
+            for (std::size_t meshIndex = 0; meshIndex < this->m_meshes.size(); ++meshIndex)
+            {
+                const std::uint32_t materialIndex = this->m_meshMaterialIndices[meshIndex];
+                if (materialIndex >= scene.mNumMaterials || materials[materialIndex] == nullptr)
+                    continue;
+
+                const aiMaterial& assimpMaterial = *materials[materialIndex];
+                const Mesh* mesh = &this->m_meshes[meshIndex];
+                std::vector<std::filesystem::path>& meshTexturePaths = this->m_meshTexturePaths[mesh];
+
+                for (std::int32_t typeValue = aiTextureType_DIFFUSE; typeValue <= static_cast<std::int32_t>(AI_TEXTURE_TYPE_MAX); ++typeValue)
+                {
+                    const auto textureType = static_cast<aiTextureType>(typeValue);
+                    const std::uint32_t textureCount = assimpMaterial.GetTextureCount(textureType);
+
+                    for (std::uint32_t textureIndex = 0; textureIndex < textureCount; ++textureIndex)
+                    {
+                        aiString texturePath{};
+                        if (assimpMaterial.GetTexture(textureType, textureIndex, &texturePath) != AI_SUCCESS)
+                            return false;
+
+                        const std::filesystem::path relativePath{texturePath.C_Str()};
+                        if (relativePath.empty())
+                            continue;
+
+                        const std::optional<std::filesystem::path> resolvedPath = resolveMaterialTexturePath(textureFolder, relativePath);
+                        if (resolvedPath.has_value() == false)
+                        {
+                            Log::Error("Could not find material texture: {}", relativePath.string());
+                            return false;
+                        }
+
+                        if (this->m_textures.contains(*resolvedPath) == false)
+                        {
+                            std::expected<Texture, Error> texture = Texture::createFromFile(*resolvedPath);
+                            if (texture.has_value() == false)
+                            {
+                                Log::Error("Could not load material texture: {}", resolvedPath->string());
+                                return false;
+                            }
+
+                            this->m_textures.emplace(*resolvedPath, std::move(*texture));
+                        }
+
+                        if (std::ranges::find(meshTexturePaths, *resolvedPath) == meshTexturePaths.end())
+                            meshTexturePaths.emplace_back(*resolvedPath);
+                    }
+                }
+            }
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }
+
+    std::optional<std::filesystem::path> Model::resolveMaterialTexturePath(
+        const std::filesystem::path& textureFolder, const std::filesystem::path& materialTexturePath) noexcept
+    {
+        try
+        {
+            if (materialTexturePath.empty())
                 return std::nullopt;
 
-            Transform3D meshTransform{};
+            std::filesystem::path resolvedPath = textureFolder / materialTexturePath;
+            std::error_code fileError{};
+            if (std::filesystem::is_regular_file(resolvedPath, fileError) == false)
+            {
+                resolvedPath = textureFolder / materialTexturePath.filename();
+                fileError.clear();
+            }
 
-            aiVector3D position{};
-            aiVector3D scale{};
-            aiQuaternion rotation{};
+            if (std::filesystem::is_regular_file(resolvedPath, fileError) == false)
+                return std::nullopt;
 
-            parentTransform.Decompose(scale, rotation, position);
-
-            meshTransform.setLocalPosition({position.x, position.y, position.z});
-            meshTransform.setLocalRotation({rotation.x, rotation.y, rotation.z, rotation.w});
-            meshTransform.setLocalScale({scale.x, scale.y, scale.z});
-
-            meshTransform.setParent(this->getTransform());
-
-            return Mesh{ std::move(vertices.value()), std::move(indices.value()) };
+            return std::optional{resolvedPath.lexically_normal()};
         }
         catch (...)
         {
@@ -207,189 +269,160 @@ namespace ikk
         }
     }
 
-    //TODO: And this is a BIG ONE
-    // Add bone transformation & animation
-    /*
-        model.nodeTransforms.clear();
-
-        model.globalInverseTransform = scene->mRootNode->mTransformation;
-        model.globalInverseTransform.Inverse();
-
-        const auto loadNodeTransforms =
-            [&model](this const auto& self, const aiNode& node, const aiMatrix4x4& parentTransform) noexcept -> void
-            {
-                const aiMatrix4x4 globalTransform = parentTransform * node.mTransformation;
-
-                model.nodeTransforms.insert_or_assign(node.mName.C_Str(), globalTransform);
-
-                for (const std::span children = std::span{node.mChildren, node.mNumChildren};
-                     const aiNode* child : children)
-                    self(*child, globalTransform);
-            };
-        loadNodeTransforms(*scene->mRootNode, aiMatrix4x4{});
-
-        /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-        std::vector<aiMatrix4x4> boneTransforms(mesh.mNumBones);
-
-        std::size_t index = 0;
-        for (const std::span bones = std::span{mesh.mBones, mesh.mNumBones};
-             const aiBone* bone : bones)
+    std::optional<Mesh> Model::processMesh(const aiMesh& mesh) noexcept
+    {
+        try
         {
-            const auto it = this->nodeTransforms.find(bone->mName.C_Str());
-            if (it == this->nodeTransforms.end())
-                return {};
+            //TODO: Forcing indices might not be necessary, check later...
+            std::optional<VertexBuffer> vertices = processVertices(mesh);
+            std::optional<IndexBuffer> indices = processIndices(mesh);
 
-            boneTransforms[index] = this->globalInverseTransform * it->second * bone->mOffsetMatrix;
-            ++index;
+            if (vertices.has_value() == false || indices.has_value() == false)
+                return std::nullopt;
+
+            return std::optional{Mesh{std::move(*vertices), std::move(*indices)}};
         }
-
-        /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-        std::vector<aiVector3D> skinnedPositions{};
-
-        const bool hasBones = mesh.mNumBones > 0 && boneTransforms.size() == mesh.mNumBones;
-        if (hasBones)
+        catch (...)
         {
-            skinnedPositions.resize(mesh.mNumVertices, aiVector3D{0.f, 0.f, 0.f});
-
-            std::vector<float> totalWeights(mesh.mNumVertices, 0.f);
-
-            for (std::uint32_t boneIndex = 0; boneIndex < mesh.mNumBones; ++boneIndex)
-            {
-                const aiBone& bone = *mesh.mBones[boneIndex];
-                const aiMatrix4x4& transform = boneTransforms[boneIndex];
-
-                for (std::uint32_t weightIndex = 0; weightIndex < bone.mNumWeights; ++weightIndex)
-                {
-                    const aiVertexWeight& weight = bone.mWeights[weightIndex];
-
-                    if (weight.mVertexId >= mesh.mNumVertices || weight.mWeight <= 0.f)
-                        continue;
-
-                    const aiVector3D transformedPosition = transform * positions[weight.mVertexId];
-
-                    aiVector3D& position = skinnedPositions[weight.mVertexId];
-
-                    position += transformedPosition * weight.mWeight;
-
-                    totalWeights[weight.mVertexId] += weight.mWeight;
-                }
-            }
-
-            for (std::uint32_t i = 0; i < mesh.mNumVertices; ++i)
-            {
-                const float totalWeight = totalWeights[i];
-
-                if (totalWeight > 0.f)
-                    skinnedPositions[i] /= totalWeight;
-                else
-                    skinnedPositions[i] = positions[i];
-            }
+            return std::nullopt;
         }
-
-        /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-        const aiVector3D& pos = hasBones ? skinnedPositions[i] : positions[i];
-    */
+    }
 
     std::optional<VertexBuffer> Model::processVertices(const aiMesh& mesh) noexcept
     {
         try
         {
+            const bool hasPositions = mesh.HasPositions();
+            const bool hasNormals = mesh.HasNormals();
+            const bool hasColors = mesh.HasVertexColors(0);
+            const bool hasTextureCoordinates = mesh.HasTextureCoords(0);
+            const bool hasTangents = mesh.HasTangentsAndBitangents();
+
+            const std::span<const aiVector3D> positions = hasPositions == true
+                ? std::span<const aiVector3D>{mesh.mVertices, mesh.mNumVertices}
+                : std::span<const aiVector3D>{};
+            const std::span<const aiVector3D> normals = hasNormals == true
+                ? std::span<const aiVector3D>{mesh.mNormals, mesh.mNumVertices}
+                : std::span<const aiVector3D>{};
+            const std::span<const aiColor4D> colors = hasColors == true
+                ? std::span<const aiColor4D>{mesh.mColors[0], mesh.mNumVertices}
+                : std::span<const aiColor4D>{};
+            const std::span<const aiVector3D> textureCoordinates = hasTextureCoordinates == true
+                ? std::span<const aiVector3D>{mesh.mTextureCoords[0], mesh.mNumVertices}
+                : std::span<const aiVector3D>{};
+            const std::span<const aiVector3D> tangents = hasTangents == true
+                ? std::span<const aiVector3D>{mesh.mTangents, mesh.mNumVertices}
+                : std::span<const aiVector3D>{};
+            const std::span<const aiVector3D> bitangents = hasTangents == true
+                ? std::span<const aiVector3D>{mesh.mBitangents, mesh.mNumVertices}
+                : std::span<const aiVector3D>{};
+
+            std::size_t vertexStride = 0;
+            std::size_t vertexAlignment = 1;
+            const auto includeAttribute = [&]<class Attribute>() noexcept
+                {
+                    constexpr std::size_t alignment = alignof(Attribute);
+                    vertexStride = Buffer::getAlignment(vertexStride, alignment);
+                    vertexStride += Buffer::getAlignment(sizeof(Attribute), alignment);
+                    vertexAlignment = std::max(vertexAlignment, alignment);
+                };
+
+            if (hasPositions == true)
+                includeAttribute.operator()<Position3D>();
+            if (hasNormals == true)
+                includeAttribute.operator()<Normal>();
+            if (hasColors == true)
+                includeAttribute.operator()<Color>();
+            if (hasTextureCoordinates == true)
+                includeAttribute.operator()<UV>();
+            if (hasTangents == true)
+            {
+                includeAttribute.operator()<Tangent>();
+                includeAttribute.operator()<Bitanget>();
+            }
+            vertexStride = Buffer::getAlignment(vertexStride, vertexAlignment);
+
             std::vector<Vertex> vertices{};
             vertices.reserve(mesh.mNumVertices);
 
-            VertexBuffer::Layout layout{};
-            const std::size_t attributeCount =
-                static_cast<std::size_t>(mesh.HasPositions()) +
-                static_cast<std::size_t>(mesh.HasNormals()) +
-                static_cast<std::size_t>(mesh.HasVertexColors(0)) +
-                static_cast<std::size_t>(mesh.HasTextureCoords(0)) +
-                static_cast<std::size_t>(mesh.HasTangentsAndBitangents());
+            VertexBuffer::Layout attributes{};
+            attributes.reserve(static_cast<std::size_t>(hasPositions) +
+                               static_cast<std::size_t>(hasNormals) +
+                               static_cast<std::size_t>(hasColors) +
+                               static_cast<std::size_t>(hasTextureCoordinates) +
+                               (hasTangents == true ? 2 : 0));
 
-            layout.reserve(attributeCount);
+            const auto appendAttribute = [&attributes](Vertex& vertex, const auto& value, bool buildLayout) noexcept
+                {
+                    try
+                    {
+                        const std::expected<Vertex::Descriptor, Error> descriptor = vertex.append(value);
+                        if (descriptor.has_value() == false)
+                            return false;
 
-            const std::span positions = std::span{mesh.mVertices, mesh.mNumVertices};
-            const std::span normals = std::span{mesh.mNormals, mesh.mNumVertices};
-            const std::span colors = std::span{mesh.mColors[0], mesh.mNumVertices};
-            const std::span texCoords = std::span{mesh.mTextureCoords[0], mesh.mNumVertices};
+                        if (buildLayout == true)
+                            attributes.emplace_back(*descriptor);
+                        return true;
+                    }
+                    catch (...)
+                    {
+                        return false;
+                    }
+                };
 
-            const auto buildLayout = [](std::uint32_t index) noexcept -> bool { return index == 0; };
-            for (std::uint32_t i = 0; i < mesh.mNumVertices; ++i)
+            for (std::size_t index = 0; index < mesh.mNumVertices; ++index)
             {
                 Vertex vertex{};
+                vertex.reserve(vertexStride);
 
-                if (mesh.HasPositions() == true)
+                if (hasPositions == true)
                 {
-                    const aiVector3D& pos = positions[i];
-                    const Position3D position3D{pos.x, pos.y, pos.z};
-
-                    if (const std::expected<Vertex::Descriptor, Error> value = vertex.append(position3D);
-                        value.has_value() == true)
-                    {
-                        if (buildLayout(i) == true)
-                            layout.emplace_back(*value);
-                    }
-                    else
+                    const aiVector3D& position = positions[index];
+                    if (appendAttribute(vertex, Position3D{position.x, position.y, position.z}, index == 0) == false)
                         return std::nullopt;
                 }
 
-                if (mesh.HasNormals() == true)
+                if (hasNormals == true)
                 {
-                    const aiVector3D normal = normals[i];
-                    const Normal normal3D{normal.x, normal.y, normal.z};
-
-                    if (const std::expected<Vertex::Descriptor, Error> value = vertex.append(normal3D);
-                        value.has_value() == true)
-                    {
-                        if (buildLayout(i) == true)
-                            layout.emplace_back(*value);
-                    }
-                    else
+                    const aiVector3D& normal = normals[index];
+                    if (appendAttribute(vertex, Normal{normal.x, normal.y, normal.z}, index == 0) == false)
                         return std::nullopt;
                 }
 
-                if (mesh.HasVertexColors(0) == true)
+                if (hasColors == true)
                 {
-                    const aiColor4D color = colors[i];
+                    const aiColor4D& color = colors[index];
                     const Color vertexColor
-                    {
-                        static_cast<std::uint8_t>(color.r * 255.f),
-                        static_cast<std::uint8_t>(color.g * 255.f),
-                        static_cast<std::uint8_t>(color.b * 255.f),
-                        static_cast<std::uint8_t>(color.a * 255.f)
-                    };
-
-                    if (const std::expected<Vertex::Descriptor, Error> value = vertex.append(vertexColor);
-                        value.has_value() == true)
-                    {
-                        if (buildLayout(i) == true)
-                            layout.emplace_back(*value);
-                    }
-                    else
+                        {
+                            static_cast<std::uint8_t>(color.r * 255.f),
+                            static_cast<std::uint8_t>(color.g * 255.f),
+                            static_cast<std::uint8_t>(color.b * 255.f),
+                            static_cast<std::uint8_t>(color.a * 255.f)
+                        };
+                    if (appendAttribute(vertex, vertexColor, index == 0) == false)
                         return std::nullopt;
                 }
 
-                if (mesh.HasTextureCoords(0) == true)
+                if (hasTextureCoordinates == true)
                 {
-                    const aiVector3D uv = texCoords[i];
-                    const UV textureCoordinate{uv.x, uv.y};
+                    const aiVector3D& uv = textureCoordinates[index];
+                    if (appendAttribute(vertex, UV{uv.x, uv.y}, index == 0) == false)
+                        return std::nullopt;
+                }
 
-                    if (const std::expected<Vertex::Descriptor, Error> value = vertex.append(textureCoordinate);
-                        value.has_value() == true)
-                    {
-                        if (buildLayout(i) == true)
-                            layout.emplace_back(*value);
-                    }
-                    else
+                if (hasTangents == true)
+                {
+                    const aiVector3D& tangent = tangents[index];
+                    const aiVector3D& bitangent = bitangents[index];
+                    if (appendAttribute(vertex, Tangent{tangent.x, tangent.y, tangent.z}, index == 0) == false ||
+                        appendAttribute(vertex, Bitanget{bitangent.x, bitangent.y, bitangent.z}, index == 0) == false)
                         return std::nullopt;
                 }
 
                 vertices.emplace_back(std::move(vertex));
             }
 
-            return VertexBuffer{std::move(vertices), std::move(layout)};
+            return std::optional{VertexBuffer{std::move(vertices), std::move(attributes)}};
         }
         catch (...)
         {
@@ -417,61 +450,11 @@ namespace ikk
                 indices.append_range(faceIndices);
             }
 
-            return indices;
+            return std::optional{std::move(indices)};
         }
         catch (...)
         {
             return std::nullopt;
-        }
-    }
-
-    bool Model::processMaterials(const aiScene& scene, const std::filesystem::path& modelDirectory) noexcept
-    {
-        try
-        {
-            this->m_materials.clear();
-            this->m_materials.resize(scene.mNumMaterials);
-
-            constexpr std::array<aiTextureType, 2> textureTypes
-                {
-                    aiTextureType_BASE_COLOR,
-                    aiTextureType_DIFFUSE
-                };
-
-            for (const std::uint32_t materialIndex : std::views::iota(0u, scene.mNumMaterials))
-            {
-                const aiMaterial* assimpMaterial = scene.mMaterials[materialIndex];
-                if (assimpMaterial == nullptr)
-                    continue;
-
-                aiString texturePath{};
-                const auto textureType = std::ranges::find_if(textureTypes,
-                    [assimpMaterial, &texturePath](const aiTextureType type) noexcept
-                    {
-                        return assimpMaterial->GetTexture(type, 0, &texturePath) == AI_SUCCESS;
-                    });
-                if (textureType == textureTypes.end())
-                    continue;
-
-                const std::filesystem::path sourcePath{texturePath.C_Str()};
-                // Assimp names embedded textures with a * prefix; Texture::create handles disk paths only.
-                if (sourcePath.empty() || texturePath.C_Str()[0] == '*')
-                {
-                    Log::Warning("Skipping embedded texture in model material {}.", materialIndex);
-                    continue;
-                }
-
-                // const std::filesystem::path resolvedPath = sourcePath.is_absolute() ? sourcePath : modelDirectory / sourcePath;
-                // if (std::expected<Texture, Error> texture = Texture::createFromFile(resolvedPath); texture.has_value() == true)
-                //     this->m_materials[materialIndex].baseColorTexture = std::move(*texture);
-                // else
-                //     Log::Warning("Could not load model texture '{}'.", resolvedPath.string());
-            }
-            return true;
-        }
-        catch (...)
-        {
-            return false;
         }
     }
 }

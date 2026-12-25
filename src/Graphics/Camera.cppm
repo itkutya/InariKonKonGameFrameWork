@@ -19,8 +19,8 @@ export namespace ikk
         struct DefaultData
         {
             inline static constexpr Degreef fieldOfView = Degreef{ .value = 45.f };
-            inline static constexpr float nearPlaneDistance = 0.001f;
-            inline static constexpr float farPlaneDistance = 10000.f;
+            inline static constexpr float nearPlaneDistance = 0.1f;
+            inline static constexpr float farPlaneDistance = 1000.f;
         };
     public:
         enum class Projection : std::uint8_t

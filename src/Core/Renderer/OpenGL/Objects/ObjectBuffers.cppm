@@ -12,7 +12,7 @@ import Matrix;
 import Vector;
 import Vertex;
 import VertexBuffer;
-import Mesh;
+import IndexBuffer;
 import TypeUtils;
 
 import Assert;

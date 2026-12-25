@@ -12,7 +12,6 @@ export namespace ikk
         VertexShader vertexShader{};
         FragmentShader fragmentShader{};
 
-        //TODO: Multiple textures
-        std::optional<Texture> texture{};
+        std::vector<Texture> textures{};
     };
 }
